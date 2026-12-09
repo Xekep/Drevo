@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import ELK from "elkjs/lib/elk.bundled.js";
 import type { TreeGeometry } from "../src/domain/tree-layout.ts";
-import { repairFamilyRoutes, FAMILY_ROUTE_REPAIR_LIMITS } from "../src/domain/family-route-repair.ts";
+import { repairColdFamilyRoutes, repairFamilyRoutes, FAMILY_ROUTE_REPAIR_LIMITS } from "../src/domain/family-route-repair.ts";
 import { createGeometryContactScorer, unionGeometry, type UnionBranch } from "../src/domain/union-layout.ts";
 import { randomFamily, editedAncestorFamily } from "./layout-fixtures.ts";
 
@@ -45,6 +45,35 @@ function layers(reverse: boolean, layerCount = 3): TreeGeometry {
   return { mode: "generations", reverse, start: 1700, offset: 0, nodeSize: size, positions, generationBands,
     branches, occurrences: positions.map(([id]) => ({ id, personId: id, block: id })), routes: [] };
 }
+test("cold repair straightens an arrival which crosses a neighbouring family twice", () => {
+  const positions: TreeGeometry["positions"] = [
+    ["a", { x: 0, y: 0 }], ["b", { x: 400, y: 0 }],
+    ["c", { x: 0, y: 500 }], ["d", { x: 400, y: 500 }],
+  ];
+  const g: TreeGeometry = { mode: "generations", reverse: false, start: 0, offset: 0, nodeSize: size,
+    positions, occurrences: positions.map(([id]) => ({ id, personId: id, block: id })),
+    generationBands: [0, 500].map((y, level) => ({ level, targetY: y, minY: y, maxY: y,
+      members: positions.filter(([, p]) => p.y === y).map(([id]) => id) })),
+    branches: ["a", "b"].map((source, i) => {
+      const target = i ? "d" : "c";
+      return { id: `child:${target}`, source, target, union: source,
+        relations: [{ type: "parent", from: source, to: target }], route: {
+          sourceHandle: "bottom", targetHandle: "top", points: i ?
+            [{ x: 510, y: 264 }, { x: 510, y: 500 }] :
+            [{ x: 110, y: 264 }, { x: 110, y: 320 }, { x: 620, y: 320 },
+              { x: 620, y: 420 }, { x: 110, y: 420 }, { x: 110, y: 500 }],
+        } };
+    }),
+  };
+  const score = scoreFor();
+  assert.equal(score(g).crossings, 2);
+  const repaired = repairColdFamilyRoutes(g, size, score);
+  assert.equal(score(repaired).crossings, 0);
+  assert.equal(score(repaired).contacts + score(repaired).cardHits, 0);
+  assert.equal(repaired.positions, positions);
+  assert.deepEqual(repaired.branches!.map(b => b.relations), g.branches!.map(b => b.relations));
+});
+
 for (const reverse of [false, true]) {
   test(`route repair shares a hard budget across actual source generations (reverse=${reverse})`, () => {
     const original = layers(reverse), saved = structuredClone(original), score = scoreFor();

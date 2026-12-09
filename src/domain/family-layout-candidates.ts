@@ -6,7 +6,7 @@ import { bundleFamilyBranches } from "./family-branch-bundling.ts";
 import { centerFamilyBranches } from "./family-centering.ts";
 import { alignFamilyLineages } from "./lineage-alignment.ts";
 import { familyAxisQuality, lineageChains } from "./family-axis.ts";
-import { routingQuality } from "./routing-quality.ts";
+import { completeRoutingQuality } from "./routing-quality.ts";
 import { familyRowNoWorse, routeFamilyMove, type FamilyRowScore } from "./family-row-moves.ts";
 import { freePartnerPlacements } from "./family-partner-placement.ts";
 import {
@@ -173,11 +173,7 @@ export function preferJointUnionLayout(
     });
     if (after.some(x => !Number.isFinite(x)) || Math.max(...after) - Math.min(...after) > 0.01) return false;
   }
-  const complete = (g: TreeGeometry) => routingQuality([
-    ...(g.branches || []).map(b => ({ group: b.union, route: b.route })),
-    ...(g.routes || []).map(([id, route]) => ({ group: `extra:${id}`, route })),
-  ]);
-  const allNext = complete(candidate), allBefore = complete(current);
+  const allNext = completeRoutingQuality(candidate), allBefore = completeRoutingQuality(current);
   return allNext.crossings <= allBefore.crossings && allNext.contacts <= allBefore.contacts &&
     allNext.length <= allBefore.length * (lessInterleaving ? 1.05 : 1) && allNext.bends <= allBefore.bends + 4;
 }

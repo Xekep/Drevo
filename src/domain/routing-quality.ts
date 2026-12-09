@@ -6,6 +6,7 @@ import {
   type EdgeRoute,
 } from "./edge-routing.ts";
 import { segmentsCross, type Point } from "./layout-order.ts";
+import type { TreeGeometry } from "./tree-layout.ts";
 
 export type RoutedGroup = { group: string; route: EdgeRoute };
 /** Общая семейная шина считается один раз, Т-касания чужой линии — конфликтом. */
@@ -71,6 +72,13 @@ export function routingContactScore(edges: RoutedGroup[]) {
 
 export function routingQuality(edges: RoutedGroup[]) {
   return routingContactScore(edges).quality;
+}
+
+export function completeRoutingQuality(geometry: TreeGeometry) {
+  return routingQuality([
+    ...(geometry.branches || []).map(b => ({ group: b.union, route: b.route })),
+    ...(geometry.routes || []).map(([id, route]) => ({ group: `extra:${id}`, route })),
+  ]);
 }
 
 export function routingCost(q: ReturnType<typeof routingQuality>) {

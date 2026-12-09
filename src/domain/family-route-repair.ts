@@ -1,7 +1,8 @@
 import type { TreeGeometry } from "./tree-layout.ts";
 import type { TreeNodeSize } from "./tree-layout-constants.ts";
 import { familyRowNoWorse, routeFamilyMove, type FamilyRowQuality } from "./family-row-moves.ts";
-import { routingContactScore } from "./routing-quality.ts";
+import { completeRoutingQuality, routingContactScore } from "./routing-quality.ts";
+import { bundleFamilyBranches } from "./family-branch-bundling.ts";
 
 export const FAMILY_ROUTE_REPAIR_LIMITS = { people: 200, candidates: 36, perGeneration: 12 };
 
@@ -11,11 +12,12 @@ export function repairFamilyRoutes(
   size: TreeNodeSize,
   score: (geometry: TreeGeometry) => FamilyRowQuality & { groups?: ReadonlyMap<string, number> },
   maxCandidates = FAMILY_ROUTE_REPAIR_LIMITS.candidates,
+  peopleLimit = FAMILY_ROUTE_REPAIR_LIMITS.people,
 ) {
   let best = original, attempts = 0;
   const byGeneration = new Map<number, number>();
   const limit = Math.max(0, Math.min(FAMILY_ROUTE_REPAIR_LIMITS.candidates, Math.floor(maxCandidates)));
-  if (!limit || original.positions.length > FAMILY_ROUTE_REPAIR_LIMITS.people || original.mode !== "generations")
+  if (!limit || original.positions.length > peopleLimit || original.mode !== "generations")
     return { geometry: best, attempts, byGeneration };
   const initial = score(original);
   if (!initial.crossings) return { geometry: best, attempts, byGeneration };
@@ -55,4 +57,17 @@ export function repairFamilyRoutes(
       current = next;
     }
   return { geometry: best, attempts, byGeneration };
+}
+
+/** Retest arrivals against the final card positions. Judge the bundled scene,
+ * including additional ties, so that a reroute cannot merely transfer a crossing. */
+export function repairColdFamilyRoutes(original: TreeGeometry, size: TreeNodeSize,
+  score: (geometry: TreeGeometry) => FamilyRowQuality) {
+  const { geometry } = repairFamilyRoutes(original, size, score, FAMILY_ROUTE_REPAIR_LIMITS.candidates, 600);
+  if (geometry === original) return original;
+  const candidate = bundleFamilyBranches(geometry);
+  const before = completeRoutingQuality(original), after = completeRoutingQuality(candidate);
+  return after.crossings < before.crossings && after.contacts < before.contacts &&
+    after.length <= before.length * 1.01 && after.bends <= before.bends &&
+    familyRowNoWorse(score(candidate), score(original)) ? candidate : original;
 }
