@@ -13,7 +13,7 @@ jobs:
     uses: ./.github/workflows/postgres.yml
   prepare:
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     concurrency:
       group: drevo-prepare-${{ github.ref }}
@@ -69,8 +69,10 @@ jobs:
       - name: Prepare real PNG award images
         if: steps.award-cache.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends imagemagick
+          if ! command -v convert >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends imagemagick
+          fi
           bash ops/fetch-award-images.sh
       # HTTP-проверка публичной ссылки использует собранную HTML-оболочку.
       - run: npm run build
