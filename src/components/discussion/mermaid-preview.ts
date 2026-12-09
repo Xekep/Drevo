@@ -57,6 +57,7 @@ export function enhanceCommentDiagrams(
           FORBID_ATTR: ["href", "xlink:href"],
           RETURN_DOM_FRAGMENT: true,
         });
+        if (!fragment) throw new Error("Mermaid SVG sanitization failed");
         // SVG styles may reference local markers, never external resources.
         const styles = (value: string) =>
           value
