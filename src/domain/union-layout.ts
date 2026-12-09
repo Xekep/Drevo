@@ -16,10 +16,11 @@ import {
   type EdgeRoute,
 } from "./edge-routing.ts";
 import type { FamilyLink } from "./types.ts";
-import { repairFamilyRoutes } from "./family-route-repair.ts";
+import { repairColdFamilyRoutes, repairFamilyRoutes } from "./family-route-repair.ts";
 import { optimizeBranches } from "./branch-routing.ts";
 import { bundleFamilyBranches } from "./family-branch-bundling.ts";
 import { shortenFamilyRows } from "./family-row-shortening.ts";
+import { slideFamilyRows } from "./family-row-slides.ts";
 import { finishColdFamilyLayout, preferColdFamilyLayout, preferJointUnionLayout, refineFinalCoupleOrder } from "./family-layout-candidates.ts";
 import { JOINT_UNION_LAYOUT_ID, jointUnionOrder } from "./joint-union-order.ts";
 import { canUseFamilyLayoutHistory } from "./family-layout-history.ts";
@@ -1295,7 +1296,7 @@ export async function unionGeometry(
   }
   // Preserve the complete incumbent pipeline, including its free-order portfolio.
   // A speculative order must beat its final bundled scene, not an earlier seed.
-  const complete = best;
+  let complete = best;
   if (jointGraph && geometryQuality(complete).crossings) {
     try {
       const plan = jointUnionOrder(jointGraph, complete);
@@ -1322,11 +1323,12 @@ export async function unionGeometry(
           Math.max(oldExtent.width, oldExtent.height) * 1.4 &&
           nextExtent.width * nextExtent.height <= oldExtent.width * oldExtent.height * 1.5 &&
           preferJointUnionLayout(candidate, complete, size, finalScore))
-          return repairAdditionalRoutes(candidate, links, size);
+          complete = candidate;
       }
     } catch {
       // A failed model or speculative placement cannot discard the complete baseline.
     }
   }
-  return repairAdditionalRoutes(complete, links, size);
+  const compact = slideFamilyRows(repairAdditionalRoutes(complete, links, size), links, size, finalScore);
+  return repairColdFamilyRoutes(compact, size, finalScore);
 }
