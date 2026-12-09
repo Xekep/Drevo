@@ -26,7 +26,7 @@ jobs:
   postgres:
     uses: ./.github/workflows/postgres.yml
   prepare:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -80,20 +80,6 @@ jobs:
       - run: bash -n ops/postgres/setup-local-media-backup.sh
       - run: bash -n ops/postgres/deploy-maintenance.sh
       - run: bash -n ops/postgres/cutover.sh
-      - name: Restore prepared award images
-        id: award-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: public/awards/**/*.png
-          key: award-images-${{ hashFiles('ops/fetch-award-images.sh') }}
-      - name: Prepare real PNG award images
-        if: steps.award-cache.outputs.cache-hit != 'true'
-        run: |
-          if ! command -v convert >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends imagemagick
-          fi
-          bash ops/fetch-award-images.sh
       - run: npm run build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
