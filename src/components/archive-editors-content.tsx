@@ -975,6 +975,7 @@ export function PersonEditor({
         </PersonLifeEditor>
         <EventsEditor
           section="education"
+          sex={hintDraft.sex}
           onEditingChange={setDetailDirty}
           events={draft.events || []}
           savedEvents={person?.events}

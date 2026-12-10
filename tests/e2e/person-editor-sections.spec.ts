@@ -600,12 +600,13 @@ test("старое однострочное описание переносит�
   await form.locator(".education-editor .life-event-editor > summary").click();
   const dialog = page.getByRole("dialog", { name: "Образование", exact: true });
   await dialog.getByRole("button", {
-    name: "Перенести старое описание в направление / специальность",
+    name: "Перенести старое описание в направление",
   }).click();
-  await expect(dialog.getByLabel("Направление / специальность")).toHaveValue("Школа");
-  await dialog.getByLabel("Направление / специальность").fill("Программная инженерия");
+  await expect(dialog.getByLabel("Направление", { exact: true })).toHaveValue("Школа");
+  await dialog.getByLabel("Направление", { exact: true }).fill("Программная инженерия");
   await dialog.locator(".event-extra > summary").click();
   await dialog.getByLabel("Квалификация / степень").fill("Бакалавр");
+  await expect(dialog.getByLabel("Результат обучения").getByRole("option", { name: "Окончил", exact: true })).toHaveCount(1);
   await dialog.getByLabel("Результат обучения").selectOption("completed");
   await dialog.getByRole("button", { name: /Добавить источник \(ссылка или документ/ }).click();
   const source = dialog.locator(".event-source-editor").last();
@@ -618,6 +619,8 @@ test("старое однострочное описание переносит�
   expect(event.educationField).toBe("Программная инженерия");
   expect(event.educationQualification).toBe("Бакалавр");
   expect(event.educationStatus).toBe("completed");
+  await expect(page.locator(".person-events")).toContainText("Направление: Программная инженерия");
+  await expect(page.locator(".person-events")).toContainText("Результат: окончил");
   expect(event.description).toBeUndefined();
   expect(event.sources).toEqual([
     { title: "Аттестат", type: "", reference: "5" },

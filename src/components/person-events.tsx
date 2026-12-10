@@ -2,7 +2,7 @@ import { externalLinkAttributes } from "../shared/external-links.ts";
 import { useState } from "react";
 import { researchEvidenceAnchor } from "../domain/research-evidence";
 import { CalendarDays, GraduationCap, Plus, Trash2 } from "lucide-react";
-import type { ClaimConfidence, EventFactAlternative, PersonEvent, Source } from "../domain/types";
+import type { ClaimConfidence, EventFactAlternative, Person, PersonEvent, Source } from "../domain/types";
 import { CLAIM_CONFIDENCE_LABELS } from "../domain/claim-confidence.ts";
 import { repositorySummary } from "../domain/person-sources.ts";
 import { SourceRepositoryEditor } from "./source-repository-editor.tsx";
@@ -33,6 +33,11 @@ const eventProfiles: Record<PersonEvent["type"], EventFormProfile> = {
 
 const hasAssessment = (event: PersonEvent) => !!(event.dateClaim?.confidence ||
   event.placeClaim?.confidence || event.alternatives?.some((item) => item.confidence));
+const educationResults = {
+  m: { completed: "Окончил", unfinished: "Не окончил", ongoing: "Учится" },
+  f: { completed: "Окончила", unfinished: "Не окончила", ongoing: "Учится" },
+  u: { completed: "Обучение завершено", unfinished: "Обучение не завершено", ongoing: "Учится" },
+};
 function EventAlternatives({ event, onChange, isAdmin, canAssess, savedIds }: {
   event: PersonEvent;
   onChange: (alternatives: EventFactAlternative[]) => void;
@@ -91,7 +96,9 @@ export function EventsEditor({
   savedEvents,
   onEditingChange,
   section = "events",
+  sex = "u",
 }: {
+  sex?: Person["sex"];
   events: PersonEvent[];
   onChange: (events: PersonEvent[]) => void;
   personId?: string;
@@ -208,7 +215,7 @@ export function EventsEditor({
             </label>}
             {section === "education" && <>
               <label>
-                Направление / специальность
+                Направление
                 <input maxLength={1000} value={event.educationField || ""}
                   placeholder="Например, программная инженерия, электротехника"
                   onChange={(change) => update(event.id, { educationField: change.target.value || undefined })} />
@@ -219,7 +226,7 @@ export function EventsEditor({
                     onClick={() => update(event.id, {
                       educationField: event.description?.trim(), description: undefined,
                     })}>
-                    Перенести старое описание в направление / специальность
+                    Перенести старое описание в направление
                   </button>
                 )}
             </>}
@@ -397,9 +404,9 @@ export function EventsEditor({
                         educationStatus: (change.target.value || undefined) as PersonEvent["educationStatus"],
                       })}>
                       <option value="">Не указано</option>
-                      <option value="completed">Окончил(а)</option>
-                      <option value="ongoing">Учится</option>
-                      <option value="unfinished">Не окончил(а)</option>
+                      <option value="completed">{educationResults[sex].completed}</option>
+                      <option value="ongoing">{educationResults[sex].ongoing}</option>
+                      <option value="unfinished">{educationResults[sex].unfinished}</option>
                     </select>
                   </label>
                 </>}
@@ -603,9 +610,11 @@ export function EventSourceList({ label, sources, canLoadDocuments }: {
 
 export function PersonEvents({
   events,
+  sex,
   canLoadDocuments = false,
 }: {
   events?: PersonEvent[];
+  sex: Person["sex"];
   canLoadDocuments?: boolean;
 }) {
   if (!events?.length) return null;
@@ -623,12 +632,11 @@ export function PersonEvents({
               <span className="event-label">{EVENT_NAMES[event.type]}</span>
               {event.title && <strong>{event.title}</strong>}
               {event.type === "education" && event.educationField &&
-                <p>Направление / специальность: {event.educationField}</p>}
+                <p>Направление: {event.educationField}</p>}
               {event.type === "education" && event.educationQualification &&
                 <p>Квалификация: {event.educationQualification}</p>}
               {event.type === "education" && event.educationStatus &&
-                <p>Результат: {({ completed: "окончил(а)", ongoing: "учится",
-                  unfinished: "не окончил(а)" })[event.educationStatus]}</p>}
+                <p>Результат: {educationResults[sex][event.educationStatus].toLocaleLowerCase("ru")}</p>}
               {event.type === "work" && event.organization &&
                 <p>Организация: {event.organization}</p>}
               {event.type === "work" && event.position &&

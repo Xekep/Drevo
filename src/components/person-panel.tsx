@@ -439,7 +439,7 @@ export function PersonPanel({
                 {person.biography && <BiographyText text={person.biography} onOpenMap={onOpenMap} />}
               </div>
             )}
-            <PersonEvents events={person.events} canLoadDocuments={canLoadDocuments} />
+            <PersonEvents events={person.events} sex={person.sex} canLoadDocuments={canLoadDocuments} />
             <PersonUnions personId={person.id} people={people} unions={unions}
               onSelect={onSelect} canLoadDocuments={canLoadDocuments} />
             <div className="relatives">
