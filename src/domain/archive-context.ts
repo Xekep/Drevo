@@ -50,14 +50,33 @@ function browserPathname() {
   return typeof window === "undefined" ? "/" : window.location.pathname;
 }
 
+// Named archive entities and public links continue to identify a particular archive.
+export function isArchiveWorkspacePage(path: string) {
+  return path === "/" || /^\/(?:tree|people|families|photos|documents|places|insights|resources|quality|account|manage)\/?$/.test(path);
+}
+
+const documentArchiveId = typeof document === "undefined" ? undefined :
+  document.querySelector?.<HTMLMetaElement>('meta[name="drevo-archive"]')?.content;
+
+/** The server pins the selected archive to this document for its entire lifetime. */
+export function currentArchiveContext() {
+  const path = browserPathname();
+  const explicit = archiveContextAt(path);
+  if (explicit) return explicit;
+  return documentArchiveId ? { id: documentArchiveId, innerPath: path } : null;
+}
+
 function browserOrigin() {
   return typeof window === "undefined" ? "https://drevo.invalid" : window.location.origin;
 }
 
-/** A selected tree belongs to this browser tab's URL, not a global cookie. */
-export function scopedArchivePath(path: string, pathname = browserPathname()) {
-  const archive = archiveContextAt(pathname);
+/** Ordinary navigation stays short. Data requests and shareable entity links use the tab's archive. */
+export function scopedArchivePath(path: string, pathname?: string) {
+  const shortNavigation = pathname === undefined && !!documentArchiveId && isArchiveWorkspacePage(path);
+  const archive = pathname === undefined ? currentArchiveContext() : archiveContextAt(pathname);
+  pathname ??= browserPathname();
   const preview = memberPreviewAt(pathname);
+  if (!preview && shortNavigation && archive?.id === documentArchiveId) return path;
   return (archive || preview) && path.startsWith("/") &&
       !archiveContextAt(path) && !memberPreviewAt(path)
     ? `${preview?.prefix || `/a/${archive!.id}`}${path}`
@@ -66,10 +85,10 @@ export function scopedArchivePath(path: string, pathname = browserPathname()) {
 
 export function archiveResourceUrl(
   url: string,
-  pathname = browserPathname(),
+  pathname?: string,
   origin = browserOrigin(),
 ) {
-  const preview = memberPreviewAt(pathname);
+  const preview = memberPreviewAt(pathname ?? browserPathname());
   if (preview) {
     const unavailable = `${preview.prefix}/api/unavailable`;
     let resolved: URL;

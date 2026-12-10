@@ -129,6 +129,7 @@ export function EventsEditor({
       ? key === "marriage" || key === "divorce"
       : !["education", "marriage", "divorce"].includes(key));
   const shown = events.filter((event) => allowedTypes.some(([key]) => key === event.type));
+  const showPeriod = editing?.type === "work" || editing?.type === "education";
   if (section === "legacy-marriage" && !shown.length) return null;
   const title = section === "education" ? "Образование" : section === "legacy-marriage"
     ? "Прежние записи о браке" : "События жизни";
@@ -154,9 +155,10 @@ export function EventsEditor({
             }}
           >
             <span>
-              <b>{event.title || EVENT_NAMES[event.type]}</b>
+              <b>{event.title || (event.type === "work" && (event.organization || event.position)) || EVENT_NAMES[event.type]}</b>
               <small>
                 {[
+                  event.type === "work" && (event.organization || event.title) && event.position,
                   event.dateText ||
                     [
                       event.date && dateInputLabel(event.date),
@@ -241,7 +243,7 @@ export function EventsEditor({
             </label>}
             {event.type === "work" && <>
               <label>
-                Организация / место работы
+                Организация
                 <input maxLength={1000} value={event.organization || ""}
                   placeholder="Название предприятия или учреждения"
                   onChange={(change) => update(event.id, { organization: change.target.value || undefined })} />
@@ -287,13 +289,15 @@ export function EventsEditor({
                 />
               </label>
             )}
-            <div className="event-date-field"><HistoricalDateInput label={section === "education" ? "Начало учёбы" : "Дата"}
-              date={event.date} dateJulian={event.dateJulian} dateByzantine={event.dateByzantine}
-              onChange={(value) => update(event.id, value)} /></div>
-            {section === "education" && <div className="event-end-date-field">
-              <HistoricalDateInput label="Окончание учёбы" date={event.endDate} dateJulian={event.endDateJulian} dateByzantine={event.endDateByzantine}
-                onChange={(value) => update(event.id, { endDate: value.date, endDateJulian: value.dateJulian, endDateByzantine: value.dateByzantine })} />
-            </div>}
+            <div className={showPeriod ? "event-period-fields" : undefined}>
+              <HistoricalDateInput label={event.type === "work" ? "Начало работы" : section === "education" ? "Начало учёбы" : "Дата"}
+                placeholder={showPeriod ? "Дата или год" : undefined}
+                date={event.date} dateJulian={event.dateJulian} dateByzantine={event.dateByzantine}
+                onChange={(value) => update(event.id, value)} />
+              {showPeriod && <HistoricalDateInput label={event.type === "work" ? "Окончание работы" : "Окончание учёбы"}
+                placeholder="Дата или год" date={event.endDate} dateJulian={event.endDateJulian} dateByzantine={event.endDateByzantine}
+                onChange={(value) => update(event.id, { endDate: value.date, endDateJulian: value.dateJulian, endDateByzantine: value.dateByzantine })} />}
+            </div>
             {!saveTypeFirst(event) && event.dateClaim && <details className="event-date-claim">
               <summary>Источники даты события{event.dateClaim?.sources.length
                 ? ` · ${event.dateClaim.sources.length}` : ""}</summary>
@@ -325,7 +329,7 @@ export function EventsEditor({
                   : <p>Укажите одну дату без периода или приблизительной формулировки, чтобы привязать свидетельство.</p>}
             </details>}
             <label>
-              {section === "education" ? "Место учёбы" : event.type === "work" ? "Место работы" :
+              {section === "education" ? "Место учёбы" : event.type === "work" ? "Населённый пункт или адрес" :
                 event.type === "military" ? "Место службы" : event.type === "move" ?
                   "Куда переехал(а)" : "Место"}
               <input
@@ -395,7 +399,7 @@ export function EventsEditor({
                     />
                   </label>
                 )}
-                {section !== "education" && <HistoricalDateInput label="Конец периода"
+                {!showPeriod && <HistoricalDateInput label="Конец периода"
                   date={event.endDate} dateJulian={event.endDateJulian} dateByzantine={event.endDateByzantine}
                   onChange={(value) => update(event.id, { endDate: value.date, endDateJulian: value.dateJulian, endDateByzantine: value.dateByzantine })} />}
                 <label>

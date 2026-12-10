@@ -490,4 +490,9 @@ export const postgresRuntimeMigrations: ReadonlyArray<
     "114_member_branch_roots.sql",
     { transaction: "schema" },
   ],
+  [
+    "SELECT to_regclass('accounts_selected_archive') AS present",
+    "115_account_selected_archive.sql",
+    { transaction: "schema" },
+  ],
 ];

@@ -52,6 +52,7 @@ export async function createAuth(
 ) {
   const local = !publicOrigin,
     secure = publicOrigin?.startsWith("https://") ? "; Secure" : "";
+  const directory = accountArchiveDirectory(db);
   const removeExpired = db.prepare(
     "DELETE FROM auth_sessions WHERE expires_at <= ?",
     "DELETE FROM account_sessions WHERE expires_at <= ?",
@@ -205,10 +206,11 @@ export async function createAuth(
     await users.recordVisit(user.id);
     setCookie(res, token);
   }
-  function selectedArchive(req: IncomingMessage, signedInAccountId?: string) {
-    return preferredArchive(req.headers.cookie,
-      async () => signedInAccountId ?? (await sessionFor(req))?.userId ?? null,
-      (accountId, archiveId) => accountArchiveDirectory(db).contains(accountId, archiveId));
+  async function selectedArchive(req: IncomingMessage, signedInAccountId?: string) {
+    const accountId = signedInAccountId ?? (await sessionFor(req))?.userId;
+    if (!accountId) return;
+    return await directory.selected(accountId) ?? await preferredArchive(req.headers.cookie,
+      async () => accountId, (id, archiveId) => directory.contains(id, archiveId));
   }
   return {
     local,
@@ -293,7 +295,7 @@ export async function createAuth(
       });
       setCookie(res, result.session.token);
       const selected = await selectedArchive(req, result.accountId);
-      return archivePagePath(selected ?? result.archiveId, "/tree", primaryArchiveId);
+      return selected ? "/tree" : archivePagePath(result.archiveId, "/tree", primaryArchiveId);
     },
     async sessionSummary(req: IncomingMessage) {
       if (local) return { currentExpiresAt: null, otherCount: 0 };

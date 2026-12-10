@@ -4,8 +4,9 @@ import { CalendarStyleControl } from "./calendar-style-control";
 import { ByzantineDateControl } from "./byzantine-date-control.tsx";
 
 /** Keep incomplete input and the explicitly selected calendar together in the draft. */
-export function HistoricalDateInput({ label, date, dateJulian, dateByzantine, disabled, onChange }: {
+export function HistoricalDateInput({ label, placeholder = "День, месяц, год или только год", date, dateJulian, dateByzantine, disabled, onChange }: {
   label: string;
+  placeholder?: string;
   date?: string;
   dateJulian?: string;
   dateByzantine?: string;
@@ -19,7 +20,7 @@ export function HistoricalDateInput({ label, date, dateJulian, dateByzantine, di
     : dateInputLabel(date || "");
   return <div className="calendar-date-field">
     <label>{label}<input value={text} disabled={disabled}
-      placeholder="День, месяц, год или только год"
+      placeholder={placeholder}
       onChange={(event) => onChange({ date: event.target.value || undefined,
         dateJulian: checked ? event.target.value : undefined,
         dateByzantine: byzantine ? event.target.value : undefined })}

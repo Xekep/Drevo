@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import { archiveFetch } from "../data/archive-fetch.ts";
-import { archiveContextAt } from "../domain/archive-context.ts";
+import { currentArchiveContext } from "../domain/archive-context.ts";
 import { isScopedUser } from "../domain/tree-access.ts";
 import { branchRootKey, type ArchiveUser, type GlobalRole } from "../domain/access.ts";
 import type { AccountSession } from "../shared/account-session.ts";
@@ -99,7 +99,7 @@ export function useAccountSession({
       else previous.sync(session.user);
     } else if (
       (previous.hasFamily || previous.hasPendingRead()) &&
-      (archiveContextAt(window.location.pathname) ||
+      (currentArchiveContext() ||
         (previous.view !== "account" && previous.view !== "admin"))
     ) {
       // No actor was materialized for the pending snapshot. Its original

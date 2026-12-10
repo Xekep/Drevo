@@ -20,7 +20,8 @@ export function accountArchivesHttp(
   primaryArchiveId?: string,
 ) {
   return async (req: IncomingMessage, res: ServerResponse, url: URL) => {
-    if (url.pathname !== "/api/account/archives") return false;
+    const selection = url.pathname === "/api/account/active-archive";
+    if (!selection && url.pathname !== "/api/account/archives") return false;
     const send = (status: number, value: unknown) => {
       res.writeHead(status, {
         "Content-Type": "application/json; charset=utf-8",
@@ -36,6 +37,17 @@ export function accountArchivesHttp(
       : await auth.accountId(req);
     if (!accountId)
       return send(401, { error: "Войдите, чтобы увидеть свои древа" });
+    if (selection) {
+      if (req.method !== "POST") return send(405, { error: "Ожидается POST" });
+      if (!isSameOriginRequest(req, publicOrigin) || req.headers["x-drevo-account"] !== encodeURIComponent(accountId))
+        return send(403, { error: "Обновите страницу и повторите выбор древа" });
+      const id = req.headers["x-drevo-archive"];
+      if (typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9-]{2,63}$/.test(id))
+        return send(400, { error: "Некорректный идентификатор древа" });
+      return await directory.select(accountId, session!.tokenHash, id)
+        ? send(200, { path: "/tree" })
+        : send(403, { error: "Доступ к выбранному древу изменился" });
+    }
     if (req.method === "POST") {
       if (!allowCreate || db.kind !== "postgres" || !db.postgresTransaction)
         return send(404, { error: "Создание древа здесь недоступно" });

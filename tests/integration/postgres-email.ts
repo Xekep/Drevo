@@ -608,6 +608,10 @@ export async function verifyEmailAccounts(
     const endpoint = emailAuthHttp(
       db,
       {
+        selectedArchive: async (_req: IncomingMessage, accountId: string) => {
+          assert.equal(accountId, withoutTree.accountId);
+          return undefined;
+        },
         issueAccountSession: async (
           _req: IncomingMessage,
           _res: ServerResponse,

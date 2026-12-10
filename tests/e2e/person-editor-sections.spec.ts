@@ -625,15 +625,31 @@ test("старое однострочное описание переносит�
   ]);
 });
 
-test("для работы и военной службы показываются собственные поля", async ({ page }) => {
+test("для работы и военной службы показываются собственные поля", async ({ page }, info) => {
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 780 });
   const read = await editor(page);
   const form = page.locator(".person-editor-form");
   await form.locator(".event-editor > summary").click();
   await form.getByRole("button", { name: "Добавить событие" }).click();
   const dialog = page.getByRole("dialog", { name: "Событие жизни", exact: true });
   await dialog.getByRole("combobox", { name: "Событие", exact: true }).selectOption("work");
-  await dialog.getByLabel("Организация / место работы").fill("Завод");
+  await dialog.getByLabel("Организация", { exact: true }).fill("Завод");
   await dialog.getByLabel("Должность / профессия").fill("Инженер");
+  await dialog.getByLabel("Населённый пункт или адрес").fill("Тула");
+  const start = dialog.getByLabel("Начало работы", { exact: true });
+  const end = dialog.getByLabel("Окончание работы", { exact: true });
+  await expect(start).toBeVisible();
+  await expect(end).toBeVisible();
+  const [left, right] = await Promise.all([start.boundingBox(), end.boundingBox()]);
+  expect(Math.abs(right!.y - left!.y)).toBeLessThan(2);
+  expect(right!.x).toBeGreaterThanOrEqual(left!.x + left!.width);
+  await start.fill("2005");
+  await finishPersonDetail(page);
+  await form.locator(".event-editor .life-event-editor > summary").filter({ hasText: "Завод" }).click();
+  await expect(start).toHaveValue("2005");
+  await expect(end).toHaveValue("");
+  await end.fill("15.06.2014");
+  await dialog.screenshot({ path: info.outputPath("work-period.png") });
   await finishPersonDetail(page);
   await form.getByRole("button", { name: "Добавить событие" }).click();
   await dialog.getByRole("combobox", { name: "Событие", exact: true }).selectOption("military");
@@ -643,7 +659,7 @@ test("для работы и военной службы показываютс�
   await savePersonDetails(page);
   const events = read().people.find((person) => person.id === "e2e-child")!.events!;
   expect(events).toContainEqual(expect.objectContaining({ type: "work",
-    organization: "Завод", position: "Инженер" }));
+    organization: "Завод", position: "Инженер", date: "2005", endDate: "2014-06-15", place: "Тула" }));
   expect(events).toContainEqual(expect.objectContaining({ type: "military",
     militaryUnit: "544-й стрелковый полк", militaryRank: "Красноармеец" }));
 });

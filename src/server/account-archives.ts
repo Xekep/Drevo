@@ -48,7 +48,32 @@ export function accountArchiveDirectory(db: StoreDatabase) {
         )
       : null;
 
+  const selectedMembership = db.kind === "postgres" ? db.prepare("", `
+    SELECT m.archive_id FROM accounts a
+    JOIN archive_memberships m ON m.archive_id=a.selected_archive_id AND m.user_id=a.id
+    WHERE a.id=? AND m.approved`) : null;
+
   return {
+    async selected(userId: string) {
+      if (!setAccount || !selectedMembership) return;
+      return db.transaction(async () => {
+        await setAccount.get(userId);
+        const row = await selectedMembership.get(userId);
+        return row ? String(row.archive_id) : undefined;
+      }, true);
+    },
+    async select(userId: string, tokenHash: string, archiveId: string) {
+      if (!db.postgresTransaction) return false;
+      return db.postgresTransaction(async client => {
+        await client.query("SELECT set_config('drevo.account_id',$1,true)", [userId]);
+        const result = await client.query(`UPDATE accounts a SET selected_archive_id=$2
+          WHERE a.id=$1 AND EXISTS (SELECT 1 FROM archive_memberships m
+            WHERE m.archive_id=$2 AND m.user_id=a.id AND m.approved)
+          AND EXISTS (SELECT 1 FROM account_sessions s WHERE s.user_id=a.id
+            AND s.token_hash=$3 AND s.expires_at>$4)`, [userId, archiveId, tokenHash, Date.now()]);
+        return result.rowCount === 1;
+      });
+    },
     async contains(userId: string, archiveId: string): Promise<boolean> {
       if (!setAccount || !approvedMembership) return false;
       return await db.transaction(async () => {

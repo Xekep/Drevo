@@ -3,7 +3,7 @@ import { archiveTargetAt } from "../domain/archive-links.ts";
 import type { ArchiveTreeFragment, TreeFragmentRequest } from "../shared/tree-fragment.ts";
 import { isFragmentThreshold } from "../domain/tree-fragment.ts";
 import {
-  archiveContextAt,
+  currentArchiveContext,
   memberPreviewAt,
 } from "../domain/archive-context.ts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -299,7 +299,7 @@ export function useArchive(enabled = true, initialFragments = true) {
             publishDetailsView(reader);
           }
         } else {
-          if (archiveContextAt(window.location.pathname))
+          if (currentArchiveContext())
             throw new Error("Выбранный архив недоступен");
           const fallback = await archiveFetch("/data/family.json", {
             signal: controller.signal,

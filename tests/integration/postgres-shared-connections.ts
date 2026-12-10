@@ -475,7 +475,7 @@ try {
   const choice = "drevo_last_archive_shared-probe-reader=shared-probe-42";
   const selectedHome = await home("/", choice);
   assert.equal(selectedHome.status, 302);
-  assert.equal(selectedHome.headers.get("location"), "/a/shared-probe-42/tree");
+  assert.equal(selectedHome.headers.get("location"), "/tree");
   assert.match(selectedHome.headers.get("cache-control") || "", /no-store/);
   for (const [path, preference] of [
     ["/tree", choice],
@@ -489,6 +489,36 @@ try {
     assert.equal(response.status, ordinary.status);
     assert.equal(response.headers.get("location"), null);
   }
+  const select = (id: string, account = "shared-probe-reader") => fetch(base + "/api/account/active-archive", {
+    method: "POST", headers: { ...headers, "X-Drevo-Archive": id, "X-Drevo-Account": account },
+  });
+  assert.equal((await select("shared-probe-42")).status, 200);
+  assert.equal((await select("shared-fixture")).status, 403);
+  assert.equal((await select("shared-probe-1", "another-account")).status, 403);
+  const secondToken = newSessionToken();
+  await client.query("INSERT INTO account_sessions(token_hash,user_id,expires_at) VALUES($1,$2,$3)",
+    [sessionTokenHash(secondToken), "shared-probe-reader", Date.now() + 60_000]);
+  const freshBrowser = { Cookie: `drevo_session=${secondToken}` };
+  const cleanTree = await fetch(base + "/tree", { headers: freshBrowser, redirect: "manual" });
+  if (cleanTree.status === 200) {
+    assert.match(await cleanTree.text(), /<meta name="drevo-archive" content="shared-probe-42">/);
+    assert.match(cleanTree.headers.get("cache-control") || "", /private, no-store/);
+  } else assert.equal(cleanTree.status, 404, "HTML shell is optional in the database-only job");
+  assert.equal((await fetch(base + "/", { headers: freshBrowser, redirect: "manual" })).headers.get("location"), "/tree");
+  await client.query("BEGIN");
+  await client.query("SELECT set_config('drevo.archive_id','shared-probe-42',true)");
+  await client.query("UPDATE archive_memberships SET approved=false WHERE archive_id='shared-probe-42' AND user_id='shared-probe-reader'");
+  await client.query("COMMIT");
+  assert.equal((await home("/")).headers.get("location"), null);
+  assert.equal((await select("shared-probe-42")).status, 403);
+  await client.query("BEGIN");
+  await client.query("SELECT set_config('drevo.archive_id','shared-probe-42',true)");
+  await client.query("UPDATE archive_memberships SET approved=true WHERE archive_id='shared-probe-42' AND user_id='shared-probe-reader'");
+  await client.query("COMMIT");
+  assert.equal((await select("shared-probe-0")).status, 200);
+  // A previously opened document continues to address its original archive.
+  const previous = await fetch(base + "/a/shared-probe-42/api/family?projection=overview", { headers });
+  assert.equal((await previous.json()).family.people[0].name, "shared-probe-42");
   const coldDurations: number[] = [];
   const began = performance.now();
   // Actual cold HTTP starts are concurrent, not a sequential warmup that

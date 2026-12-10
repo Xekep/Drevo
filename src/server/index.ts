@@ -4,11 +4,12 @@ import {
   type ServerResponse,
 } from "node:http";
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { resolve, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openArchive } from "./database.ts";
-import { archivePagePath } from "../domain/archive-context.ts";
+import { isArchiveWorkspacePage } from "../domain/archive-context.ts";
 import { removeStarterFamily } from "./demo-cleanup.ts";
 import { validateFamily } from "../domain/index.ts";
 import { createVkOAuth } from "./vk-oauth.ts";
@@ -39,7 +40,7 @@ import { archiveHttp } from "./archive-http.ts";
 import { gedcomHttp } from "./gedcom-http.ts";
 import { portableExportHttp } from "./portable-http.ts";
 import { portableImportHttp } from "./portable-import-http.ts";
-import { productionStaticHttp } from "./production-static-http.ts";
+import { productionStaticHttp, selectedArchiveHtml } from "./production-static-http.ts";
 import { archiveCanonicalHttp } from "./archive-canonical-http.ts";
 import { backupCoordinator } from "./backup-coordinator.ts";
 import { platformBackupCoordinator } from "./platform-backup-coordinator.ts";
@@ -618,17 +619,28 @@ export async function startServer(
         ),
         path = parsedUrl.pathname;
       if (!overridePath && canonicalPage(req, res, parsedUrl)) return;
-      if (!overridePath && !archiveId && !auth.local && path === "/" && !parsedUrl.search &&
+      if (!overridePath && !archiveId && !auth.local && isArchiveWorkspacePage(path) &&
+          !(path === "/tree" && parsedUrl.searchParams.get("archive") === "primary") &&
           (req.method === "GET" || req.method === "HEAD")) {
         res.setHeader("Vary", "Cookie");
         const selected = await auth.selectedArchive(req);
-        if (selected) {
+        if (selected && path === "/" && !parsedUrl.search) {
           res.writeHead(302, {
-            Location: archivePagePath(selected, "/tree", primaryArchiveId),
+            Location: "/tree",
             "Cache-Control": "private, no-store",
           });
           res.end();
           return;
+        }
+        if (selected && selected !== primaryArchiveId) {
+          if (await serveStatic(req, res, parsedUrl, selected)) return;
+          if (vite) {
+            const html = selectedArchiveHtml(await vite.transformIndexHtml(path,
+              await readFile(resolve(root, "index.html"), "utf8")), selected);
+            res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" });
+            res.end(req.method === "HEAD" ? undefined : html);
+            return;
+          }
         }
       }
       if (path === "/api/admin/runtime" && req.method === "GET") {

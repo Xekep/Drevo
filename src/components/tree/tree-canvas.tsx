@@ -51,7 +51,7 @@ import {
   type TreeMode,
   type TreeColorScheme,
 } from "../../domain";
-import { archiveContextAt } from "../../domain/archive-context.ts";
+import { currentArchiveContext } from "../../domain/archive-context.ts";
 import { mediaPreview } from "../../domain/media-preview.ts";
 import { familyNeighbors } from "../../domain/family-neighborhood.ts";
 import { assistantProjectionPeople, assistantVisiblePeople, type AssistantTreeFilter } from "../../domain/research-tree-view.ts";
@@ -303,7 +303,7 @@ const Canvas = forwardRef<TreeCanvasHandle, Props>(function Canvas(
   } | null>(null);
   const layoutMode: TreeMode = mode === "timeline" ? "generations" : mode;
   const gpuArchiveContext = typeof window === "undefined" ? null :
-    archiveContextAt(window.location.pathname);
+    currentArchiveContext();
   const gpuSharedToken = typeof window === "undefined" ? null :
     /^\/s\/([A-Za-z0-9_-]{43})$/.exec(
       gpuArchiveContext?.innerPath || window.location.pathname,
@@ -536,7 +536,7 @@ const Canvas = forwardRef<TreeCanvasHandle, Props>(function Canvas(
     enabled: viewPolicy.fragmentEnabled,
     remoteFragment: props.remoteFragment,
     filter: props.assistantFilter,
-    scopeKey: JSON.stringify([typeof window === "undefined" ? null : archiveContextAt(window.location.pathname)?.id, user?.id, user?.role, user?.treeAccess, user?.personId, branchRootKey(user?.branchRootIds)]),
+    scopeKey: JSON.stringify([typeof window === "undefined" ? null : currentArchiveContext()?.id, user?.id, user?.role, user?.treeAccess, user?.personId, branchRootKey(user?.branchRootIds)]),
     focus: effectivePersonFocus,
   });
   const { expand: expandFragment } = fragment;
@@ -597,7 +597,7 @@ const Canvas = forwardRef<TreeCanvasHandle, Props>(function Canvas(
   useTouchZoom(container, flow, flatTree && !cameraLocked && !screen.fullscreen);
   useCtrlWheelZoom(container, flow, flatTree && !cameraLocked);
   const layoutAccessScope = user ? JSON.stringify([
-    archiveContextAt(window.location.pathname)?.id || "default", user.id, user.role, user.treeAccess, user.personId, branchRootKey(user.branchRootIds),
+    currentArchiveContext()?.id || "default", user.id, user.role, user.treeAccess, user.personId, branchRootKey(user.branchRootIds),
   ]) : null;
   const { geometry: rawGeometry, renderVisible, ready, problem, layoutBusy: calculatingLayout, layoutKey: originalLayoutKey, updateKind, loadingPhase } =
     useTreeLayout(

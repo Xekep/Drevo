@@ -25,7 +25,7 @@ import {
   archiveTargetPath,
   type ArchiveTarget,
 } from "./domain/archive-links";
-import { archiveContextAt, memberPreviewAt, scopedArchivePath } from "./domain/archive-context.ts";
+import { currentArchiveContext, memberPreviewAt, scopedArchivePath } from "./domain/archive-context.ts";
 import { adminMatchSourcePath, archiveDocumentAt, archiveDocumentPath, archiveAlbumAt, archiveAlbumPath } from "./domain/archive-routes.ts";
 import {
   ArchiveNavigation,
@@ -142,7 +142,7 @@ export default function App() {
     canEdit = !participantPreview && allowedEdit;
   const publicationOwnership = useArchivePublicationOwner(
     !participantPreview && isArchiveOwner(user) ? user!.id : null,
-    archiveContextAt(window.location.pathname)?.id || "",
+    currentArchiveContext()?.id || "",
     archive.local,
     Boolean(family) && !archive.loadingDetails,
   );
@@ -304,7 +304,7 @@ export default function App() {
     if (publishPerson) setPublicationUpdate({
       personId: publishPerson.id,
       published,
-      archiveId: archiveContextAt(window.location.pathname)?.id || null,
+      archiveId: currentArchiveContext()?.id || null,
     });
   }, [publishPerson]);
   const [personDraft, setPersonDraftState] = useState<PersonDraft | null>(null),
@@ -642,7 +642,7 @@ export default function App() {
     [selected, map],
   );
   const titledPerson = urlPhotoTarget?.kind === "person" ? map.get(urlPhotoTarget.id) : null;
-  const biographyMapScope = JSON.stringify([archiveContextAt(window.location.pathname)?.id, user?.id, user?.role,
+  const biographyMapScope = JSON.stringify([currentArchiveContext()?.id, user?.id, user?.role,
     user?.treeAccess, user?.personId, branchRootKey(user?.branchRootIds), user?.approved, participantPreview]);
   const chronicleScope = JSON.stringify([biographyMapScope, archive.getRevision(), detailsGeneration, readPhotos, restoredSessionState, currentPath]);
   const galleryUrl = useMemo(() => new URL(currentPath, window.location.origin), [currentPath]);
@@ -975,7 +975,7 @@ export default function App() {
     ? family?.people.find((person) => person.id === navigationUser.personId)
     : undefined;
   return (
-    <PersonalBookmarks scopeKey={`${archiveContextAt(window.location.pathname)?.id || "primary"}:${user?.id || "guest"}:${user?.role}:${user?.treeAccess}:${user?.personId}:${branchRootKey(user?.branchRootIds)}:${user?.approved}`} enabled={!!user?.approved && !accountSession?.participantPreview && view !== "admin"}>
+    <PersonalBookmarks scopeKey={`${currentArchiveContext()?.id || "primary"}:${user?.id || "guest"}:${user?.role}:${user?.treeAccess}:${user?.personId}:${branchRootKey(user?.branchRootIds)}:${user?.approved}`} enabled={!!user?.approved && !accountSession?.participantPreview && view !== "admin"}>
     <MemberPreviewName.Provider value={accountSession?.participantPreview?.name || user?.name || ""}>
     <div className={`archive-app${restoredSessionState === "ready" ? "" : " is-validating-restored-session"}`}>
       {shareDraft && (
@@ -1370,8 +1370,8 @@ export default function App() {
                                 setView("tree", target);
                               }}
                               matchPath={user?.approved === true && publicationOwnership === "owner" &&
-                                archiveContextAt(window.location.pathname)
-                                ? adminMatchSourcePath(archiveContextAt(window.location.pathname)!.id, chosen[0].id)
+                                currentArchiveContext()
+                                ? adminMatchSourcePath(currentArchiveContext()!.id, chosen[0].id)
                                 : undefined}
                               onCompare={() => {
                                 clearPersonUrl();
