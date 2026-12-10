@@ -170,7 +170,7 @@ test("prepared archive JSON is withheld after PostgreSQL access or graph changes
     if (!token) return null;
     const row = (
       await first.query(
-        `SELECT s.user_id,m.role,m.approved,m.person_id,m.tree_access
+        `SELECT s.user_id,m.role,m.approved,m.person_id,m.tree_access,m.branch_root_ids
       FROM account_sessions s JOIN archive_memberships m ON m.user_id=s.user_id
       WHERE s.token_hash=$1 AND s.expires_at>$2 AND m.archive_id='tree-a'`,
         [sessionTokenHash(token), Date.now()],
@@ -185,6 +185,7 @@ test("prepared archive JSON is withheld after PostgreSQL access or graph changes
           createdAt: "2026-01-01",
           personId: row.person_id || undefined,
           treeAccess: row.tree_access,
+          branchRootIds: row.branch_root_ids,
         }
       : null;
   };
@@ -332,19 +333,16 @@ test("prepared archive JSON is withheld after PostgreSQL access or graph changes
   assert.ok(visiblePartner, "a recorded spouse of a blood relative is visible");
   assert.deepEqual(
     visiblePartner.parents,
-    [],
-    "a partner's unrelated parents remain private",
+    ["partner-parent"],
+    "the participant can see their own partner's parents",
   );
   assert.deepEqual(
     visiblePartner.spouses,
     ["child"],
     "a partner's other spouse remains private",
   );
-  assert.ok(
-    !unchangedPeople.some((person) =>
-      ["partner-parent", "partner-other-spouse"].includes(person.id),
-    ),
-  );
+  assert.ok(unchangedPeople.some(person => person.id === "partner-parent"));
+  assert.ok(!unchangedPeople.some(person => person.id === "partner-other-spouse"));
   assert.deepEqual(
     unchangedPeople.find((p) => p.id === "descendant")?.parents,
     ["child", "co-parent"],
@@ -427,6 +425,15 @@ test("prepared archive JSON is withheld after PostgreSQL access or graph changes
   await second.query(
     "UPDATE archives SET revision=revision+1 WHERE id='tree-a'",
   );
+
+  await second.query(`UPDATE archive_memberships SET branch_root_ids='["co-parent"]'
+    WHERE archive_id='tree-a' AND user_id='relative'`);
+  const removedBranch = await race("/api/export.json", async () => {
+    await second.query(`UPDATE archive_memberships SET branch_root_ids='[]'
+      WHERE archive_id='tree-a' AND user_id='relative'`);
+  });
+  assert.equal(removedBranch.status, 409);
+  assert.doesNotMatch(await removedBranch.text(), /co-grandparent/);
 
   const removedPartner = await race("/api/export.json", async () => {
     await second.query(
