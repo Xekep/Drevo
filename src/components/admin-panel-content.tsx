@@ -49,6 +49,7 @@ import {
 } from "../domain/archive-routes";
 import {
   archiveContextAt,
+  currentArchiveContext,
   memberPreviewPath,
   scopedArchivePath,
 } from "../domain/archive-context";
@@ -289,7 +290,7 @@ function AdminUserRow({
         <a
           className="admin-user-preview"
           href={memberPreviewPath(
-            archiveContextAt(window.location.pathname)?.id || null,
+            currentArchiveContext()?.id || null,
             user.id,
           )}
           aria-label={`Посмотреть как участник: ${user.name}`}
@@ -733,7 +734,7 @@ export function AdminPanel({
         )}
         {visibleSection === "backups" && backupAccess && (
           <BackupAdmin
-            archiveId={archiveContextAt(window.location.pathname)?.id || null}
+            archiveId={currentArchiveContext()?.id || null}
             onDirtyChange={reportSettingsDirty}
           />
         )}

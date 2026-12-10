@@ -163,13 +163,12 @@ export function emailAuthHttp(
             account.accountId,
             account.passwordHash,
           );
-          const archiveId = account.archiveId && (
-            await auth.selectedArchive(req, account.accountId) ?? account.archiveId
-          );
+          const selected = await auth.selectedArchive(req, account.accountId);
+          const archiveId = selected ?? account.archiveId;
           return json(res, 200, {
             archiveId,
             ...(archiveId ? {
-              path: archivePagePath(archiveId, "/tree", primaryArchiveId),
+              path: selected ? "/tree" : archivePagePath(archiveId, "/tree", primaryArchiveId),
             } : {}),
             account: true,
           });

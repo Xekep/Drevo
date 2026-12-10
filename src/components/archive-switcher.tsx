@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { chooseArchive } from "./archive-choice.ts";
+import { archiveChoiceHref, useArchiveChoice } from "./archive-choice.ts";
 import {
   ArrowRight,
   Check,
@@ -32,6 +32,7 @@ export function ArchiveSwitcher({
 }) {
   const [archives, setArchives] = useState<AccessibleArchive[] | null>(null);
   const [query, setQuery] = useState("");
+  const { chooseArchive, choiceError } = useArchiveChoice(accountId, beforeLeave);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -67,6 +68,7 @@ export function ArchiveSwitcher({
       className="archive-switcher"
     >
       <div className="archive-switcher-body">
+        {choiceError && <p role="alert">{choiceError}</p>}
         {error ? (
           <div className="archive-switcher-state" role="alert">
             <TriangleAlert size={18} aria-hidden="true" />
@@ -140,9 +142,9 @@ export function ArchiveSwitcher({
                     {item.approved && !item.current ? (
                       <a
                         className="archive-switcher-row"
-                        href={item.href}
+                        href={archiveChoiceHref(item.href)}
                         title={item.title}
-                        onClick={event => chooseArchive(event, accountId, item.id, beforeLeave)}
+                        onClick={event => void chooseArchive(event, item.id)}
                       >
                         {content}
                       </a>

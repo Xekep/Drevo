@@ -1,5 +1,5 @@
 import type { AccountSession } from "../shared/account-session.ts";
-import { chooseArchive } from "./archive-choice.ts";
+import { archiveChoiceHref, useArchiveChoice } from "./archive-choice.ts";
 import { familyBranchesLabel, familyBranchesDescription } from "./member-access-copy";
 import { archiveFetch } from "../data/archive-fetch.ts";
 import { useEffect, useState } from "react";
@@ -25,6 +25,7 @@ import {
 import { clearLayoutStorage } from "./tree/layout-storage";
 import {
   archiveResourceUrl,
+  currentArchiveContext,
   scopedArchivePath,
 } from "../domain/archive-context.ts";
 import "../styles/account.css";
@@ -75,8 +76,10 @@ type AccountArchive = {
   href: string;
 };
 function ArchiveList({ archives, accountId }: { archives: AccountArchive[]; accountId?: string }) {
+  const { chooseArchive, choiceError } = useArchiveChoice(accountId);
   return (
     <div className="account-archive-list" aria-label="Доступные древа">
+      {choiceError && <p role="alert">{choiceError}</p>}
       {archives.map((item) => (
         <div className="account-archive-row" key={item.id}>
           <span className="account-archive-name">
@@ -90,8 +93,8 @@ function ArchiveList({ archives, accountId }: { archives: AccountArchive[]; acco
           )}
           {item.approved ? (
             <a
-              href={item.href}
-              onClick={event => chooseArchive(event, accountId, item.id)}
+              href={accountId ? archiveChoiceHref(item.href) : item.href}
+              onClick={event => void chooseArchive(event, item.id)}
               aria-label={`Открыть древо «${item.title}»`}
             >
               Открыть <ArrowRight size={15} aria-hidden="true" />
@@ -643,7 +646,7 @@ export function AccountPage({
                           {capacity?.available &&
                             capacity.owned &&
                             user.approved &&
-                            window.location.pathname.startsWith("/a/") && (
+                            currentArchiveContext() && (
                               <AccountArchiveDeletion
                                 key={window.location.pathname}
                               />

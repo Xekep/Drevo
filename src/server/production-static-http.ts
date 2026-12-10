@@ -8,6 +8,11 @@ import { memberPreviewAt } from "../domain/archive-context.ts";
 import { staticAssetsHttp } from "./static-assets-http.ts";
 import { notFoundHtml } from "../shared/not-found-page.ts";
 
+export function selectedArchiveHtml(html: string, archiveId: string) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{2,63}$/.test(archiveId)) throw new Error("Invalid archive scope");
+  return html.replace("<head>", `<head><meta name="drevo-archive" content="${archiveId}">`);
+}
+
 const defaultDistDirectory = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../../dist",
@@ -56,6 +61,7 @@ export function productionStaticHttp(
     req: IncomingMessage,
     res: ServerResponse,
     url: URL,
+    selectedArchiveId?: string,
   ): Promise<boolean> => {
     if (await serveAsset(req, res, url)) return true;
     if (!enabled) return false;
@@ -128,20 +134,27 @@ export function productionStaticHttp(
         res.setHeader("Referrer-Policy", "no-referrer");
         res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
       }
+      const html = selectedArchiveId && privateView
+        ? selectedArchiveHtml(await handle.readFile("utf8"), selectedArchiveId) : undefined;
       res.writeHead(200, {
         "Content-Type":
           staticTypes[extname(filePath).toLowerCase()] ||
           "application/octet-stream",
-        "Content-Length": String(stat.size),
+        "Content-Length": String(html === undefined ? stat.size : Buffer.byteLength(html)),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control":
           pathname.startsWith("/assets/") || pathname.startsWith("/models/")
             ? "public, max-age=31536000, immutable"
-            : invitation ? "no-store" : "no-cache",
+            : html !== undefined ? "private, no-store" : invitation ? "no-store" : "no-cache",
       });
       if (req.method === "HEAD") {
         await handle.close();
         res.end();
+        return true;
+      }
+      if (html !== undefined) {
+        await handle.close();
+        res.end(html);
         return true;
       }
       try {

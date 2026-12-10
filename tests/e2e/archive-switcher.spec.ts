@@ -46,8 +46,25 @@ async function mockWorkspace(page: Page) {
   );
 }
 
-test("the primary archive opens its server-provided short address from the switcher and account", async ({ page }) => {
+test("switching archives keeps /tree and pins each open tab to its own family", async ({ page, context }) => {
   await mockWorkspace(page);
+  let selected = "first-tree";
+  await page.route("**/api/account/active-archive", async route => {
+    const headers = route.request().headers();
+    expect(route.request().method()).toBe("POST");
+    expect(headers["x-drevo-account"]).toBe("switch-reader");
+    selected = headers["x-drevo-archive"];
+    await route.fulfill({ json: { path: "/tree" } });
+  });
+  await context.route(url => ["/tree", "/account"].includes(url.pathname), async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    await route.fulfill({ response, body: selected !== "legacy-primary"
+      ? html.replace("<head>", `<head><meta name="drevo-archive" content="${selected}">`) : html });
+  });
+  const older = await context.newPage();
+  await mockWorkspace(older);
+  await older.goto("/tree");
   await page.route("**/api/account/archives", route => route.fulfill({ json: { archives: [
     { id: "other-tree", title: "Другое древо", current: true, owned: true, approved: true, role: "relative", href: "/a/other-tree/tree" },
     { id: "legacy-primary", title: "Основное древо", current: false, owned: false, approved: true, role: "reader", href: "/tree" },
@@ -56,20 +73,29 @@ test("the primary archive opens its server-provided short address from the switc
   await page.getByLabel("Меню проекта", { exact: true }).click();
   await page.getByRole("button", { name: "Сменить древо", exact: true }).click();
   const link = page.getByRole("dialog", { name: "Доступные древа" }).getByRole("link", { name: /Основное древо/ });
-  await expect(link).toHaveAttribute("href", "/tree");
+  await expect(link).toHaveAttribute("href", "/tree?archive=primary");
   await link.click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/tree");
-  const choice = async () => (await page.context().cookies())
-    .find(cookie => cookie.name === "drevo_last_archive_switch-reader")?.value;
-  expect(await choice()).toBe("legacy-primary");
+  expect(selected).toBe("legacy-primary");
   await page.goto("/account");
-  await expect(page.getByRole("link", { name: "Открыть древо «Основное древо»" })).toHaveAttribute("href", "/tree");
+  await expect(page.getByRole("link", { name: "Открыть древо «Основное древо»" })).toHaveAttribute("href", "/tree?archive=primary");
+  const nextFamily = page.waitForRequest(req => req.url().includes("/a/other-tree/api/family"));
   await page.getByRole("link", { name: "Открыть древо «Другое древо»" }).click();
-  await expect(page).toHaveURL(/\/a\/other-tree\/tree$/);
-  expect(await choice()).toBe("other-tree");
-  await page.goto("/tree");
-  await expect(page).toHaveURL(/\/tree$/);
-  expect(await choice()).toBe("other-tree");
+  await nextFamily;
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/tree");
+  expect(selected).toBe("other-tree");
+  const reload = page.waitForRequest(req => req.url().includes("/a/other-tree/api/family"));
+  await page.reload();
+  await reload;
+  const previous = older.waitForRequest(req => req.url().includes("/a/first-tree/api/account/archives"));
+  await older.getByLabel("Меню проекта", { exact: true }).click();
+  await older.getByRole("button", { name: "Сменить древо", exact: true }).click();
+  await previous;
+  expect(new URL(older.url()).pathname).toBe("/tree");
+  const fresh = older.waitForRequest(req => req.url().includes("/a/other-tree/api/family"));
+  await older.reload();
+  await fresh;
+  await older.close();
 });
 
 test("menu switches between owned and invited archives without offering pending access", async ({
