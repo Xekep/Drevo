@@ -1716,6 +1716,7 @@ export function importGedcom(text: string, namespace: string): GenealogyImport {
             description: extra.description,
             year: extra.year,
             place: extra.place,
+            location: extra.location,
             event: extra.event,
             takenAt: extra.takenAt,
             tags: (extra.tags || []).map((tag: { personId: string }) => ({

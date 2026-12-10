@@ -1,4 +1,35 @@
 import { expect, test } from "@playwright/test";
+import { e2eFamily } from "./base-family";
+
+test("уточнённая точка места съёмки сохраняется и открывается после перезагрузки", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop");
+  const { startServer } = await import("../../src/server/index.ts");
+  const app = await startServer(0, info.outputPath("places.sqlite"), true);
+  try {
+    const snapshot = await app.archive.read();
+    const family = e2eFamily(snapshot.family);
+    const photo = { id: "map-photo", title: "На перевале", place: "Старый перевал", url: "/media/map-photo.jpg", tags: [] };
+    family.photos = [photo];
+    await app.archive.write(family, snapshot.revision);
+    await page.route("**/api/places/locate?*", route => route.fulfill({ json: { candidates: [] } }));
+    await page.route("**://tile.openstreetmap.org/**", route => route.abort());
+    const address = app.server.address();
+    if (!address || typeof address === "string") throw new Error("Не назначен порт тестового сервера");
+    await page.goto(`http://127.0.0.1:${address.port}/places`);
+    const sidebar = page.locator(".places-sidebar");
+    await sidebar.getByRole("button", { name: /Старый перевал/ }).click();
+    await sidebar.getByLabel("Координаты", { exact: true }).fill("53.45, 67.25");
+    await sidebar.getByRole("button", { name: "Сохранить выбранную точку" }).click();
+    await expect.poll(async () => (await app.archive.read()).family.photos?.[0].location)
+      .toMatchObject({ place: photo.place, lat: 53.45, lon: 67.25 });
+    await page.reload();
+    await expect(sidebar.getByRole("button", { name: /Старый перевал.*Точка уточнена/ })).toBeVisible();
+    await expect(page.locator(".family-map-pin")).toHaveCount(1);
+  } finally {
+    await page.close();
+    await app.close();
+  }
+});
 
 test("карта использует всю высоту, а список можно скрыть и вернуть без потери места", async ({ page, isMobile }, info) => {
   await page.route("**://tile.openstreetmap.org/**", route => route.abort());

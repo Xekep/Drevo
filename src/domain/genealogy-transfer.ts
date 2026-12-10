@@ -12,7 +12,7 @@ export type TransferMedia = {
   portraitIds: string[];
   photo?: Pick<
     ArchivePhoto,
-    "createdAt" | "description" | "year" | "place" | "event" | "takenAt" | "tags"
+    "createdAt" | "description" | "year" | "place" | "location" | "event" | "takenAt" | "tags"
   >;
   document?: DocumentDetails & { eventLinks?: DocumentEventLink[]; pages?: DocumentPage[] };
   embedded?: string;
@@ -60,6 +60,7 @@ export function familyMedia(family: Family): TransferMedia[] {
       description: photo.description,
       year: photo.year,
       place: photo.place,
+      location: photo.location,
       event: photo.event,
       takenAt: photo.takenAt,
       tags: photo.tags,

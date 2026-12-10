@@ -29,6 +29,7 @@ import {
   type PhotoTag,
 } from "../domain";
 import { photoLabel } from "../domain/photo-metadata";
+import { placeKey } from "../domain/places";
 import { PersonSearch } from "./person-search";
 import { usePhotoSwipe } from "./use-photo-swipe";
 import { usePhotoSheetSwipe } from "../hooks/usePhotoSheetSwipe";
@@ -866,6 +867,8 @@ function PhotoViewerContent({
                         ...photo,
                         takenAt: takenAt.trim() || undefined,
                         place: place.trim() || undefined,
+                        location: photo.location && placeKey(photo.location.place) === placeKey(place.trim())
+                          ? photo.location : undefined,
                         year: year.trim() || undefined,
                         event: event.trim() || undefined,
                         description: description.trim() || undefined,

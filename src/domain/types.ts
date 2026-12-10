@@ -205,6 +205,7 @@ export type ArchivePhoto = {
   title: string;
   takenAt?: string;
   place?: string;
+  location?: PlaceLocation;
   year?: string;
   event?: string;
   description?: string;
