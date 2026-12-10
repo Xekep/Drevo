@@ -835,7 +835,7 @@ test("администратор выбирает себя в древе и пр
     });
   await page
     .getByRole("combobox", { name: "Доступ к древу: Участник" })
-    .selectOption({ label: "Кровные родственники" });
+    .selectOption({ label: "Семейные ветви" });
   await expect
     .poll(() => submitted[1])
     .toEqual({

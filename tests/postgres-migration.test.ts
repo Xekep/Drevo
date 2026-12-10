@@ -235,6 +235,7 @@ test("PostgreSQL access plan keeps roles and requires an unambiguous archive own
     approved: true,
     person_id: "person-1",
     tree_access: "common_ancestors",
+    branch_root_ids: [],
   });
   assert.equal(plan.accounts[1].last_visit_at, "2026-09-27T00:00:00Z");
   assert.throws(() => planArchiveAccess(users.slice(1)), /ровно один/);

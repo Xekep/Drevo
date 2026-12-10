@@ -1,3 +1,4 @@
+import { branchRootKey } from "../domain/access.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { finished } from "node:stream/promises";
 import type { openArchive } from "./database.ts";
@@ -84,7 +85,7 @@ export function personalResearchHttp({
         return user;
       };
       const scope = (user: Awaited<ReturnType<typeof checkUser>>) =>
-        JSON.stringify([user.id, user.role, user.treeAccess, user.personId]);
+        JSON.stringify([user.id, user.role, user.treeAccess, user.personId, branchRootKey(user.branchRootIds)]);
       const prepared = await archive.db.transaction(
         async () => {
           const user = await checkUser(!!body);

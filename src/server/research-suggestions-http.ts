@@ -1,3 +1,4 @@
+import { storedBranchRootKey } from "./branch-root-ids.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { createAuth } from "./auth.ts";
 import { fullName } from "../domain/dates.ts";
@@ -9,7 +10,7 @@ import {
 import { isSameOriginRequest } from "./same-origin.ts";
 import { ForbiddenError } from "./users.ts";
 import { accountAiAccess } from "./account-ai-access.ts";
-import type { ArchiveUser } from "../domain/access.ts";
+import { branchRootKey, type ArchiveUser } from "../domain/access.ts";
 import { scopedArchiveReader } from "./scoped-archive-reader.ts";
 import { isScopedUser } from "../domain/tree-access.ts";
 
@@ -40,6 +41,7 @@ export function researchSuggestionsHttp({
     if (!current?.approved || current.id !== actor.id ||
         current.approved !== actor.approved || current.role !== actor.role ||
         current.personId !== actor.personId ||
+        branchRootKey(current.branchRootIds) !== branchRootKey(actor.branchRootIds) ||
         current.treeAccess !== actor.treeAccess ||
         !(await auth.canEdit(req))) return null;
     if (archive.db.kind === "postgres" && !auth.local) {
@@ -50,11 +52,12 @@ export function researchSuggestionsHttp({
         .get(session.tokenHash);
       if (lockedSession?.user_id !== current.id ||
           Number(lockedSession.expires_at) <= Date.now()) return null;
-      const membership = await archive.db.prepare("", `SELECT role,approved,person_id,tree_access
+      const membership = await archive.db.prepare("", `SELECT role,approved,person_id,tree_access,branch_root_ids
         FROM archive_memberships WHERE archive_id=? AND user_id=? FOR SHARE`)
         .get(archive.db.archiveId || "", current.id);
       if (!membership?.approved || membership.role !== current.role ||
           (membership.person_id || "") !== (current.personId || "") ||
+          storedBranchRootKey(membership.branch_root_ids) !== branchRootKey(current.branchRootIds) ||
           membership.tree_access !== (current.treeAccess || "all")) return null;
     }
     if (!(await accountAiAccess(archive.db, current.id, auth.local, true)))

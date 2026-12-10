@@ -1,6 +1,6 @@
 import { archiveFetch } from "./data/archive-fetch.ts";
 import { ArchiveDetailsNotFoundError } from "./data/archive-details";
-import { canManageTreeBackups, isArchiveOwner } from "./domain/access.ts";
+import { branchRootKey, canManageTreeBackups, isArchiveOwner } from "./domain/access.ts";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDiscardChanges } from "./hooks/useUnsavedChanges";
 import { useNavigationChanges } from "./hooks/useNavigationChanges";
@@ -643,7 +643,7 @@ export default function App() {
   );
   const titledPerson = urlPhotoTarget?.kind === "person" ? map.get(urlPhotoTarget.id) : null;
   const biographyMapScope = JSON.stringify([archiveContextAt(window.location.pathname)?.id, user?.id, user?.role,
-    user?.treeAccess, user?.personId, user?.approved, participantPreview]);
+    user?.treeAccess, user?.personId, branchRootKey(user?.branchRootIds), user?.approved, participantPreview]);
   const chronicleScope = JSON.stringify([biographyMapScope, archive.getRevision(), detailsGeneration, readPhotos, restoredSessionState, currentPath]);
   const galleryUrl = useMemo(() => new URL(currentPath, window.location.origin), [currentPath]);
   const galleryPersonId = view === "gallery" ? archiveAlbumAt(galleryUrl.pathname) : null;
@@ -975,7 +975,7 @@ export default function App() {
     ? family?.people.find((person) => person.id === navigationUser.personId)
     : undefined;
   return (
-    <PersonalBookmarks scopeKey={`${archiveContextAt(window.location.pathname)?.id || "primary"}:${user?.id || "guest"}:${user?.role}:${user?.treeAccess}:${user?.personId}:${user?.approved}`} enabled={!!user?.approved && !accountSession?.participantPreview && view !== "admin"}>
+    <PersonalBookmarks scopeKey={`${archiveContextAt(window.location.pathname)?.id || "primary"}:${user?.id || "guest"}:${user?.role}:${user?.treeAccess}:${user?.personId}:${branchRootKey(user?.branchRootIds)}:${user?.approved}`} enabled={!!user?.approved && !accountSession?.participantPreview && view !== "admin"}>
     <MemberPreviewName.Provider value={accountSession?.participantPreview?.name || user?.name || ""}>
     <div className={`archive-app${restoredSessionState === "ready" ? "" : " is-validating-restored-session"}`}>
       {shareDraft && (

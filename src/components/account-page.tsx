@@ -1,5 +1,6 @@
 import type { AccountSession } from "../shared/account-session.ts";
 import { chooseArchive } from "./archive-choice.ts";
+import { familyBranchesLabel, familyBranchesDescription } from "./member-access-copy";
 import { archiveFetch } from "../data/archive-fetch.ts";
 import { useEffect, useState } from "react";
 import {
@@ -531,7 +532,7 @@ export function AccountPage({
                               : family && !readTree
                                 ? "Нет доступа"
                                 : user.treeAccess === "common_ancestors"
-                                  ? "Кровные родственники"
+                                  ? <span title={familyBranchesDescription}>{familyBranchesLabel}</span>
                                   : "По роли в архиве"}
                           </strong>
                         </div>

@@ -4,6 +4,26 @@ import test from "node:test";
 import type pg from "pg";
 import { fixture } from "./postgres-fixture.ts";
 import { provisionPrivateArchiveInTransaction } from "../../src/server/postgres-private-archive.ts";
+import { postgresAccessReader } from "../../src/server/postgres-access-read.ts";
+
+test("explicit roots stay within the membership and deleting a root revokes it before ID reuse", async t => {
+  const { first } = await fixture(t);
+  for (const archiveId of ["tree-a", "tree-b"]) {
+    await first.query("SELECT set_config('drevo.archive_id',$1,false)", [archiveId]);
+    await first.query(`UPDATE archive_memberships SET tree_access='common_ancestors',person_id='child',
+      branch_root_ids='["own"]' WHERE archive_id=$1 AND user_id='reader'`, [archiveId]);
+  }
+  await first.query("SELECT set_config('drevo.archive_id','tree-a',false)");
+  const reader = postgresAccessReader(first, "tree-a");
+  assert.deepEqual((await reader.getUser("reader"))?.branchRootIds, ["own"]);
+  const deleted = await first.query("DELETE FROM people WHERE archive_id='tree-a' AND id='own' RETURNING ordinal,data");
+  await first.query("INSERT INTO people(archive_id,id,ordinal,data) VALUES('tree-a','own',$1,$2)", [
+    deleted.rows[0].ordinal, deleted.rows[0].data,
+  ]);
+  assert.deepEqual((await reader.getUser("reader"))?.branchRootIds ?? [], []);
+  await first.query("SELECT set_config('drevo.archive_id','tree-b',false)");
+  assert.deepEqual((await postgresAccessReader(first, "tree-b").getUser("reader"))?.branchRootIds, ["own"]);
+});
 
 test("ownership migration permits explicit staff trees, keeps registration idempotent and serializes transfers", async t => {
   const { first, second } = await fixture(t);

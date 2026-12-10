@@ -118,6 +118,7 @@ export async function fixture(t: TestContext) {
     "078_family_link_confidence.sql",
     "088_parent_confidence.sql",
     "090_global_staff_roles.sql",
+    "114_member_branch_roots.sql",
   ]) {
     if (file === "088_parent_confidence.sql") {
       const old = await first.query(`SELECT conname,pg_get_constraintdef(oid) AS definition

@@ -60,11 +60,11 @@ export function completeVisibleParents(
 /** Кровная ветвь: сам человек, его предки и все потомки этих предков. */
 export function commonAncestorNetwork(
   index: ReturnType<typeof familyNeighbors>,
-  anchor: string,
+  anchor: string | readonly string[],
 ) {
   const visible = new Set<string>();
-  if (!index.people.has(anchor)) return visible;
-  const ancestors = [anchor];
+  const ancestors = (typeof anchor === "string" ? [anchor] : anchor)
+    .filter(id => index.people.has(id));
   for (let i = 0; i < ancestors.length; i++) {
     const id = ancestors[i];
     if (visible.has(id)) continue;
@@ -86,7 +86,7 @@ export function commonAncestorNetwork(
 /** Кровные, их непосредственные вторые родители и один шаг по союзам. */
 export function bloodRelativesWithPartners(
   index: ReturnType<typeof familyNeighbors>,
-  anchor: string,
+  anchor: string | readonly string[],
   unions: readonly FamilyUnion[] = [],
 ) {
   const blood = commonAncestorNetwork(index, anchor);

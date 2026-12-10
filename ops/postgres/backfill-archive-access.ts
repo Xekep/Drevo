@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import pg from "pg";
+import { checkedBranchRootIds, storedBranchRootIds } from "../../src/server/branch-root-ids.ts";
 
 type Row = Record<string, unknown>;
 
@@ -39,6 +40,7 @@ export function planArchiveAccess(users: Row[], explicitOwnerId?: string) {
     approved: booleanValue(row.approved, "users.approved"),
     person_id: optionalText(row.person_id, "users.person_id"),
     tree_access: textValue(row.tree_access, "users.tree_access"),
+    branch_root_ids: checkedBranchRootIds(storedBranchRootIds(row.branch_root_ids)),
   }));
   const owners = memberships.filter(
     (member) => member.role === "admin" && member.approved,
@@ -80,6 +82,7 @@ export async function backfillArchiveAccessInTransaction(
     "utf8",
   );
   await client.query(schema);
+  await client.query(readFileSync(new URL("./114_member_branch_roots.sql", import.meta.url), "utf8"));
   await client.query(
     readFileSync(
       new URL("./012_ai_role_profiles.sql", import.meta.url),
@@ -98,9 +101,13 @@ export async function backfillArchiveAccessInTransaction(
       "INSERT INTO accounts(id,name,created_at,last_visit_at) VALUES($1,$2,$3,$4)",
       [account.id, account.name, account.created_at, account.last_visit_at],
     );
+  const roots = [...new Set(memberships.flatMap(member => member.branch_root_ids))];
+  if (roots.length && (await client.query(
+    "SELECT id FROM people WHERE archive_id=$1 AND id=ANY($2::text[])", [archiveId, roots],
+  )).rowCount !== roots.length) throw new Error("Человек дополнительной ветви отсутствует в переносимом древе");
   for (const member of memberships)
     await client.query(
-      "INSERT INTO archive_memberships(archive_id,user_id,role,approved,person_id,tree_access) VALUES($1,$2,$3,$4,$5,$6)",
+      "INSERT INTO archive_memberships(archive_id,user_id,role,approved,person_id,tree_access,branch_root_ids) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)",
       [
         archiveId,
         member.user_id,
@@ -108,6 +115,7 @@ export async function backfillArchiveAccessInTransaction(
         member.approved,
         member.person_id,
         member.tree_access,
+        JSON.stringify(member.branch_root_ids),
       ],
     );
   await client.query(
@@ -160,7 +168,7 @@ export async function backfillArchiveAccessInTransaction(
   const actualUsers = (
     await client.query(
       `SELECT a.id,a.name,a.created_at,a.last_visit_at,
-              m.role,m.approved,m.person_id,m.tree_access
+              m.role,m.approved,m.person_id,m.tree_access,m.branch_root_ids
          FROM archive_memberships m JOIN accounts a ON a.id=m.user_id
         WHERE m.archive_id=$1`,
       [archiveId],
@@ -172,6 +180,7 @@ export async function backfillArchiveAccessInTransaction(
     approved: memberships[index].approved,
     person_id: memberships[index].person_id,
     tree_access: memberships[index].tree_access,
+    branch_root_ids: memberships[index].branch_root_ids,
   }));
   const byId = (a: { id: string }, b: { id: string }) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0;

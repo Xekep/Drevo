@@ -13,6 +13,7 @@ import {
   type Person,
 } from "../src/domain/index.ts";
 import { projectFamilyForUser } from "../src/domain/tree-access.ts";
+import { removePerson } from "../src/domain/mutations.ts";
 
 const person = (id: string, parents: string[] = []): Person => ({
   id,
@@ -65,7 +66,7 @@ const family: Family = {
   links: [
     { id: "god", type: "godparent", from: "hidden", to: "me" },
     { id: "visible-god", type: "godparent", from: "sibling", to: "partner" },
-    { id: "hidden-step", type: "step_parent", from: "me", to: "partner-child" },
+    { id: "step-to-partner-child", type: "step_parent", from: "me", to: "partner-child" },
   ],
   unions: [
     { id: "visible-union", type: "marriage", participants: ["me", "partner"] },
@@ -81,7 +82,7 @@ const family: Family = {
   ],
 };
 
-const bloodIds = ["ancestor", "me", "sibling", "niece", "partner", "co-parent"];
+const bloodIds = ["ancestor", "me", "sibling", "niece", "partner", "partner-parent", "partner-child", "co-parent"];
 
 test("кровные доступны со вторым родителем без брака, без его предков и боковых ветвей", () => {
   const user = {
@@ -104,10 +105,10 @@ test("кровные доступны со вторым родителем бе�
     [{ parentId: "co-parent", confidence: "confirmed" }]);
   assert.deepEqual(projected.people.find((p) => p.id === "co-parent")!.parents, []);
   assert.deepEqual(projected.people.find((p) => p.id === "co-parent")!.spouses, []);
-  assert.deepEqual(partner.parents, []);
-  assert.deepEqual(partner.parentClaims, []);
+  assert.deepEqual(partner.parents, ["partner-parent"]);
+  assert.deepEqual(partner.parentClaims, [{ parentId: "partner-parent", confidence: "confirmed" }]);
   assert.deepEqual(partner.spouses, ["me"]);
-  assert.deepEqual(projected.links?.map((link) => link.id), ["visible-god"]);
+  assert.deepEqual(projected.links?.map((link) => link.id), ["visible-god", "step-to-partner-child"]);
   assert.deepEqual(projected.unions?.map((union) => union.id), ["visible-union"]);
   assert.deepEqual(projected.photos?.map((photo) => photo.id), ["partner-photo"]);
   assert.deepEqual(projected.photos?.[0].tags.map((tag) => tag.personId), ["partner"]);
@@ -155,11 +156,29 @@ test("кровный доступ включает явные партнёрст
     createdAt: "", personId: "me", treeAccess: "common_ancestors" as const };
   const projected = projectFamilyForUser(data, user);
   assert.deepEqual(projected.people.map((person) => person.id),
-    [...bloodIds, "civil-partner", "partnership-partner", "own-isolated"]);
-  assert.deepEqual(projected.people.find((person) => person.id === "civil-partner")?.parents, []);
+    [...bloodIds, "hidden", "civil-partner", "partnership-partner", "own-isolated"]);
+  assert.deepEqual(projected.people.find((person) => person.id === "civil-partner")?.parents, ["hidden"]);
   assert.deepEqual(projected.unions?.map((union) => union.id), ["visible-union", "civil", "partnership"]);
   validateFamily(projected);
   assert.deepEqual(data, before);
+});
+
+test("родня бывшего супруга и явная ветвь доступны без перехода по цепочке браков", () => {
+  const data: Family = {
+    ...family,
+    people: [...family.people, person("ex", ["ex-parent"]), person("ex-parent"), person("ex-sibling", ["ex-parent"])],
+    unions: [...family.unions!, { id: "ended", type: "marriage", participants: ["me", "ex"], divorce: { date: "1990" } }],
+  };
+  const user = { id: "reader", name: "", createdAt: "", role: "reader" as const,
+    treeAccess: "common_ancestors" as const, personId: "me" };
+  const read = (roots?: string[]) => new Set(projectFamilyForUser(data, { ...user, branchRootIds: roots }).people.map(p => p.id));
+  const ordinary = read();
+  assert.ok(ordinary.has("ex-sibling") && ordinary.has("ex-parent"));
+  assert.ok(ordinary.has("co-parent") && !ordinary.has("co-sibling"));
+  const extra = read(["co-parent", "co-parent"]);
+  assert.ok(extra.has("co-sibling") && extra.has("co-grandparent") && extra.has("co-other"));
+  assert.ok(!extra.has("partner-other") && !extra.has("hidden"));
+  assert.deepEqual(read(["unknown"]), ordinary);
 });
 
 test("привязка аккаунта и область видимости действуют во всех основных HTTP-маршрутах", async () => {
@@ -323,11 +342,11 @@ test("привязка аккаунта и область видимости д�
     assert.deepEqual(complete.family.people.find((p: Person) => p.id === "co-parent").parents,
       [], "an unmarried co-parent does not expose their own ancestry in the HTTP snapshot");
     assert.deepEqual(complete.family.people.find((p: Person) => p.id === "partner")
-      .parents, []);
+      .parents, ["partner-parent"]);
     assert.deepEqual(complete.family.people.find((p: Person) => p.id === "partner")
       .spouses, ["me"]);
     assert.deepEqual(complete.family.links.map((link: { id: string }) => link.id),
-      ["visible-god"]);
+      ["visible-god", "step-to-partner-child"]);
     assert.deepEqual(complete.family.unions.map((union: { id: string }) => union.id),
       ["visible-union"]);
     assert.deepEqual(complete.family.photos.map((photo: { id: string }) => photo.id),
@@ -381,7 +400,7 @@ test("привязка аккаунта и область видимости д�
       "hidden media is excluded from the exported archive");
     const partnerSearch = await request("/api/people/search?q=partner", relative)
       .then((res) => res.json());
-    assert.deepEqual(partnerSearch.people.map((p: Person) => p.id), ["partner"]);
+    assert.deepEqual(new Set(partnerSearch.people.map((p: Person) => p.id)), new Set(["partner", "partner-parent", "partner-child"]));
     for (const id of ["co-parent"])
       assert.ok((await request(`/api/people/search?q=${id}`, relative)
         .then((res) => res.json())).people.some((p: Person) => p.id === id),
@@ -391,13 +410,13 @@ test("привязка аккаунта и область видимости д�
         .then((res) => res.json())).people.every((p: Person) =>
         !["co-grandparent", "co-sibling", "co-other-child", "co-other"].includes(p.id)),
       `${id} remains private through the added co-parent`);
-    for (const id of ["hidden", "partner-parent", "partner-child", "partner-other"])
+    for (const id of ["hidden", "partner-other"])
       assert.equal((await request(`/api/people/search?q=${id}`, relative)
         .then((res) => res.json())).people.length, 0,
       `${id} must remain inaccessible in person search`);
     const exported = await request("/api/export.json", relative).then((res) => res.json());
     assert.deepEqual(exported.people.map((p: Person) => p.id), bloodIds);
-    assert.deepEqual(exported.people.find((p: Person) => p.id === "partner").parents, []);
+    assert.deepEqual(exported.people.find((p: Person) => p.id === "partner").parents, ["partner-parent"]);
     assert.deepEqual(exported.people.find((p: Person) => p.id === "partner").spouses, ["me"]);
     const fullExport = await request("/api/export", relative).then((res) => res.json());
     assert.deepEqual(fullExport.people.map((p: Person) => p.id), bloodIds);
@@ -667,6 +686,39 @@ test("привязка аккаунта и область видимости д�
       beforeRemoval.revision,
     );
     assert.equal((await request(uploaded.url, reader)).status, 401);
+    const patchRoots = (cookie: string, fields: Record<string, unknown>) =>
+      request("/api/users/relative", cookie, "PATCH", fields);
+    const setRoots = { branchRootIds: ["hidden"], expectedBranchRootIds: [] };
+    assert.equal((await patchRoots(relative, setRoots)).status, 403);
+    assert.equal((await patchRoots(admin, { branchRootIds: ["missing"] })).status, 400);
+    assert.equal((await patchRoots(admin, { branchRootIds: ["hidden", "hidden"] })).status, 400);
+    const grant = await patchRoots(admin, setRoots);
+    assert.equal(grant.status, 200);
+    assert.deepEqual((await grant.json()).user.branchRootIds, ["hidden"]);
+    assert.equal((await patchRoots(admin, { branchRootIds: [], expectedBranchRootIds: [] })).status, 409);
+    const readScope = async (route = "/api/family?projection=overview", cookie = relative) =>
+      (await request(route, cookie)).json();
+    const granted = await readScope();
+    assert.ok(granted.family.people.some((person: Person) => person.id === "hidden"));
+    const preview = await readScope("/preview/relative/api/family?projection=overview", admin);
+    assert.deepEqual(preview.family.people, granted.family.people);
+    assert.deepEqual((await readScope("/api/session")).user.branchRootIds, ["hidden"]);
+    assert.equal((await patchRoots(admin, { treeAccess: "all" })).status, 200);
+    assert.equal((await patchRoots(admin, { treeAccess: "common_ancestors" })).status, 200);
+    assert.deepEqual((await readScope("/api/session")).user.branchRootIds, ["hidden"]);
+    assert.equal((await patchRoots(admin, { branchRootIds: [], expectedBranchRootIds: ["hidden"] })).status, 200);
+    assert.ok(!(await readScope()).family.people.some((person: Person) => person.id === "hidden"));
+    assert.equal((await patchRoots(admin, setRoots)).status, 200);
+    const beforeEdit = await app.archive.read();
+    const afterEdit = await app.archive.write({ ...beforeEdit.family,
+      people: beforeEdit.family.people.map(p => p.id === "hidden" ? { ...p, name: "Изменённое имя" } : p),
+    }, beforeEdit.revision);
+    assert.deepEqual((await readScope("/api/session")).user.branchRootIds, ["hidden"],
+      "writing the whole tree preserves roots whose cards still exist");
+    const afterDeletion = await app.archive.write(removePerson(afterEdit.family, "hidden"), afterEdit.revision);
+    await app.archive.write({ ...afterDeletion.family, people: [...afterDeletion.family.people, person("hidden")] }, afterDeletion.revision);
+    assert.deepEqual((await readScope("/api/session")).user.branchRootIds ?? [], [],
+      "reusing the deleted person's id must not revive their branch grant");
   } finally {
     await app?.close();
     for (const [key, value] of Object.entries(original))

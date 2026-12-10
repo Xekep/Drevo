@@ -65,7 +65,7 @@ export async function withPostgresArchiveWrite<T>(
     const membership = (
       await client.query(
         `SELECT a.id,a.name,a.created_at,a.last_visit_at,m.role,m.role AS tree_role,
-                m.approved,m.person_id,m.tree_access,
+                m.approved,m.person_id,m.tree_access,m.branch_root_ids,
                 (o.user_id IS NOT NULL) AS archive_owner,
                 CASE WHEN pa.account_id IS NOT NULL THEN 'admin'
                      WHEN pr.account_id IS NOT NULL THEN 'researcher' ELSE NULL END AS global_role

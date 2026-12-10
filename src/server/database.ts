@@ -9,7 +9,7 @@ import {
   postgresMediaBytes,
   releaseAttachedMediaGrants,
 } from "./postgres-media-quota.ts";
-import type { ArchiveUser } from "../domain/access.ts";
+import { branchRootKey, type ArchiveUser } from "../domain/access.ts";
 import { archiveOverview, PERSON_DETAIL_FIELDS } from "../domain/archive-projection.ts";
 import { projectFamilyToVisibleIds } from "../domain/tree-access.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -259,7 +259,7 @@ export async function openArchive(
   };
   const scopedOverview = (user: ArchiveUser) => {
     const scope = JSON.stringify([user.id, user.personId, user.treeAccess, user.role,
-      user.approved, user.archiveOwner, user.globalRole]);
+      user.approved, user.archiveOwner, user.globalRole, branchRootKey(user.branchRootIds)]);
     let reader = scopedOverviews.get(scope);
     if (reader) scopedOverviews.delete(scope);
     else {

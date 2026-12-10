@@ -1,3 +1,5 @@
+import { storedBranchRootKey } from "./branch-root-ids.ts";
+import { branchRootKey } from "../domain/access.ts";
 import { createReadStream } from "node:fs";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -179,6 +181,7 @@ export function offlinePackageHttp({
               current.id !== actor.id ||
               current.role !== actor.role ||
               current.personId !== actor.personId ||
+              branchRootKey(current.branchRootIds) !== branchRootKey(actor.branchRootIds) ||
               current.treeAccess !== actor.treeAccess ||
               (await archive.meta()).revision !== snapshot.revision ||
               JSON.stringify(currentIndex.rows) !== JSON.stringify(rows) ||
@@ -246,8 +249,9 @@ export function offlinePackageHttp({
                     approved: boolean;
                     person_id: string | null;
                     tree_access: string;
+                    branch_root_ids: string[];
                   }>(
-                    `SELECT role,approved,person_id,tree_access FROM archive_memberships
+                    `SELECT role,approved,person_id,tree_access,branch_root_ids FROM archive_memberships
                WHERE archive_id=$1 AND user_id=$2 FOR SHARE NOWAIT`,
                     [archive.db.archiveId, actor.id],
                   );
@@ -257,6 +261,7 @@ export function offlinePackageHttp({
                     !row.approved ||
                     row.role !== actor.role ||
                     (row.person_id || "") !== (actor.personId || "") ||
+                    storedBranchRootKey(row.branch_root_ids) !== branchRootKey(actor.branchRootIds) ||
                     row.tree_access !== (actor.treeAccess || "all")
                   )
                     return "changed";

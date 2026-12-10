@@ -1,6 +1,6 @@
 import type { StoreDatabase } from "./store-database.ts";
 import type { Family } from "../domain/types.ts";
-import type { ArchiveUser } from "../domain/access.ts";
+import { branchRootKey, type ArchiveUser } from "../domain/access.ts";
 import { visiblePersonIds } from "../domain/tree-access.ts";
 import { archiveSnapshotBudget } from "./archive-read-cache.ts";
 
@@ -66,6 +66,7 @@ export function archiveVisibilityReader(
       user.id,
       user.personId,
       user.treeAccess,
+      branchRootKey(user.branchRootIds),
       user.role,
       user.archiveOwner,
       user.globalRole,

@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { createAuth } from "./auth.ts";
 import type { userStore } from "./users.ts";
-import { ForbiddenError } from "./users.ts";
+import { BranchRootsChanged, ForbiddenError } from "./users.ts";
 import type { settingsStore } from "./settings.ts";
 import type { Role, TreeAccess } from "../domain/access.ts";
 import { isSameOriginRequest } from "./same-origin.ts";
@@ -11,12 +11,12 @@ import { DEFAULT_STORAGE_LIMITS, parseStorageLimits } from "../shared/storage-li
 import { AccountSessionBusy, AccountSessionExpired } from "./account-session-guard.ts";
 import { assertCurrentPlatformAdmin, PlatformAccessBusy, PlatformAccessDenied } from "./platform-access.ts";
 
-async function readJson(req: IncomingMessage) {
+async function readJson(req: IncomingMessage, maxBytes = 4096) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 4096) throw new RangeError("Request too large");
+    if (size > maxBytes) throw new RangeError("Request too large");
     chunks.push(Buffer.from(chunk));
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
@@ -156,7 +156,7 @@ export function adminAccessHttp({
       if (!req.headers["content-type"]?.startsWith("application/json"))
         return json(res, 415, { error: "JSON required" });
       try {
-        const body = await readJson(req);
+        const body = await readJson(req, 128 * 1024);
         const actor = await auth.currentUser(req);
         const actorSession = db.kind === "postgres" && !auth.local
           ? await auth.accountSession(req) : null;
@@ -165,7 +165,9 @@ export function adminAccessHttp({
           return json(res, 401, { error: "Сеанс завершён" });
         const id = decodeURIComponent(path.slice("/api/users/".length));
         const identity =
-          body.personId !== undefined || body.treeAccess !== undefined;
+          body.personId !== undefined || body.treeAccess !== undefined || body.branchRootIds !== undefined;
+        if (body.expectedBranchRootIds !== undefined && body.branchRootIds === undefined)
+          throw new Error("Передайте новый список дополнительных ветвей");
         if (
           (body.approved !== undefined && typeof body.approved !== "boolean") ||
           (body.fullAccess !== undefined &&
@@ -207,17 +209,11 @@ export function adminAccessHttp({
             actorSession?.tokenHash,
           );
         if (identity) {
-          const target = await users.get(id);
-          if (!target) throw new Error("Пользователь не найден");
           await users.setIdentity(
             actor,
             id,
-            body.personId === undefined
-              ? target.personId || null
-              : body.personId,
-            body.treeAccess === undefined
-              ? target.treeAccess || "all"
-              : (body.treeAccess as TreeAccess),
+            { personId: body.personId, treeAccess: body.treeAccess as TreeAccess | undefined,
+              branchRootIds: body.branchRootIds, expectedBranchRootIds: body.expectedBranchRootIds },
             actorSession?.tokenHash,
           );
         }
@@ -225,6 +221,8 @@ export function adminAccessHttp({
       } catch (error) {
         if (error instanceof RangeError)
           return json(res, 413, { error: error.message });
+        if (error instanceof BranchRootsChanged)
+          return json(res, 409, { error: error.message });
         if (error instanceof AccountSessionBusy || error instanceof AccountSessionExpired)
           return json(res, error instanceof AccountSessionBusy ? 409 : 401,
             { error: "Сеанс изменился. Обновите страницу" });

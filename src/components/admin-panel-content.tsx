@@ -34,6 +34,8 @@ import { InvitationsAdmin } from "./invitations-admin";
 import { AuditLog } from "./audit-log";
 import { AuditActorFilter } from "./audit-actor-filter";
 import { PersonSearch } from "./person-search";
+import { MemberBranches } from "./member-branches";
+import { familyBranchesLabel, familyBranchesDescription } from "./member-access-copy";
 import { GedcomTransfer } from "./gedcom-transfer";
 import { SourceCatalogAdmin } from "./source-catalog-admin";
 import { PublicationAdmin } from "./publication-admin";
@@ -56,6 +58,8 @@ type UserPatch = {
   approved?: boolean;
   personId?: string | null;
   treeAccess?: TreeAccess;
+  branchRootIds?: string[];
+  expectedBranchRootIds?: string[];
   fullAccess?: boolean;
 };
 type UsersPage = { users: ArchiveUser[]; next: string | null; total: number };
@@ -149,6 +153,7 @@ function AdminUserRow({
 }) {
   const [personId, setPersonId] = useState(user.personId || "");
   const [deleteArmed, setDeleteArmed] = useState(false);
+  const [branchesOpen, setBranchesOpen] = useState(false);
   useEffect(() => {
     if (!deleteArmed) return;
     const timer = window.setTimeout(() => setDeleteArmed(false), 8000);
@@ -256,7 +261,7 @@ function AdminUserRow({
         <span>Доступ к древу</span>
         <select
           aria-label={`Доступ к древу: ${user.name}`}
-          title="Кровные родственники привязанного человека и их супруги или партнёры"
+          title={familyBranchesDescription}
           value={user.personId ? user.treeAccess || "all" : "all"}
           disabled={busy || isArchiveOwner(user) || !user.personId}
           onChange={(event) =>
@@ -267,7 +272,7 @@ function AdminUserRow({
           }
         >
           <option value="all">Всё древо</option>
-          <option value="common_ancestors">Кровные родственники</option>
+          <option value="common_ancestors">{familyBranchesLabel}</option>
         </select>
       </label>
       <div className="admin-user-actions">
@@ -325,6 +330,14 @@ function AdminUserRow({
           {deleteArmed ? <Check size={16} /> : <Trash2 size={16} />}
         </button>
       </div>
+      {!isArchiveOwner(user) && user.personId && user.treeAccess === "common_ancestors" && (
+        <details className="admin-member-branches" onToggle={event => setBranchesOpen(event.currentTarget.open)}>
+          <summary>Дополнительные ветви{user.branchRootIds?.length ? ` (${user.branchRootIds.length})` : ""}</summary>
+          {branchesOpen && <MemberBranches people={family.people} personId={user.personId}
+            roots={user.branchRootIds ?? []} busy={busy}
+            onChange={ids => void onPatch({ branchRootIds: ids, expectedBranchRootIds: user.branchRootIds ?? [] })} />}
+        </details>
+      )}
       {deleteArmed && (
         <small className="admin-user-delete-confirm" role="status">
           Нажмите ✓ ещё раз, чтобы закрыть доступ. Аккаунт и данные в древе
@@ -484,7 +497,11 @@ export function AdminPanel({
             }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Не удалось сохранить");
+      if (!response.ok) {
+        if (response.status === 409 && method === "PATCH" && url.startsWith("/api/users/"))
+          setUsersReload(current => current + 1);
+        throw new Error(data.error || "Не удалось сохранить");
+      }
       onChanged();
       setNotice("Изменения сохранены");
       return data;

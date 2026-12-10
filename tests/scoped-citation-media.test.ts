@@ -97,12 +97,13 @@ test("scoped citation binding checks every supported entity without changing old
     await authorizeMediaReferences(archive.db, recordedCoParent, copiedFromCoParent, user);
 
     const hiddenParent = changed((family) => {
+      family.unions![0].participants = [child.id, other.id];
       family.people[2].parents.push("hidden");
       family.people[2].parentClaims = [{ parentId: "hidden", sources: [secret] }];
     });
     const hiddenParentView = projectFamilyForUser(hiddenParent, user);
     assert.ok(!hiddenParentView.people.some((item) => item.id === hidden.id),
-      "an own non-blood card and partnership do not open the partner's parent");
+      "the parent of a child's partner stays outside the automatically opened branches");
     assert.deepEqual(hiddenParentView.people.find((item) => item.id === other.id)?.parentClaims, [],
       "an own non-blood card's hidden parent citation is not in the reader projection");
     const copiedFromHiddenParent = structuredClone(hiddenParent);

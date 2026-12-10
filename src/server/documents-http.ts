@@ -1,3 +1,4 @@
+import { storedBranchRootKey } from "./branch-root-ids.ts";
 import { enforceUserStorageLimit } from "./storage-limits.ts";
 import { httpByteRange } from "./http-byte-range.ts";
 import {
@@ -55,6 +56,7 @@ import {
 import { isSameOriginRequest } from "./same-origin.ts";
 import {
   owns,
+  branchRootKey,
   canAssessArchiveEvidence,
   canEditArchive,
 } from "../domain/access.ts";
@@ -477,7 +479,7 @@ export function documentsHttp({
   };
   const accessScope = (user: Awaited<ReturnType<typeof auth.currentUser>>) =>
     user?.approved
-      ? JSON.stringify([user.id, user.role, user.treeAccess, user.personId])
+      ? JSON.stringify([user.id, user.role, user.treeAccess, user.personId, branchRootKey(user.branchRootIds)])
       : null;
   const visible = async (req: IncomingMessage, includePeople: boolean | "ids" = true) => {
     const user = await auth.currentUser(req);
@@ -676,7 +678,7 @@ export function documentsHttp({
           )
             return "denied";
           const membership = await client.query(
-            `SELECT role,approved,tree_access,person_id FROM archive_memberships
+            `SELECT role,approved,tree_access,person_id,branch_root_ids FROM archive_memberships
              WHERE archive_id=$1 AND user_id=$2
              FOR SHARE NOWAIT`,
             [archiveId, session!.accountId],
@@ -689,6 +691,7 @@ export function documentsHttp({
               member.role,
               member.tree_access || "all",
               member.person_id,
+              storedBranchRootKey(member.branch_root_ids),
             ]) !== access.scope
           )
             return "denied";
@@ -806,7 +809,7 @@ export function documentsHttp({
           )
             return "denied";
           const membership = await client.query(
-            `SELECT role,approved,tree_access,person_id FROM archive_memberships
+            `SELECT role,approved,tree_access,person_id,branch_root_ids FROM archive_memberships
              WHERE archive_id=$1 AND user_id=$2 FOR SHARE NOWAIT`,
             [archiveId, session!.accountId],
           );
@@ -818,6 +821,7 @@ export function documentsHttp({
               member.role,
               member.tree_access || "all",
               member.person_id,
+              storedBranchRootKey(member.branch_root_ids),
             ]) !== access.scope
           )
             return "denied";

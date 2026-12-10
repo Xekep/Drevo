@@ -1,3 +1,4 @@
+import { branchRootKey } from "../../domain/access.ts";
 import {
   memo,
   forwardRef,
@@ -310,7 +311,7 @@ const Canvas = forwardRef<TreeCanvasHandle, Props>(function Canvas(
   // Person routes share the archive snapshot; account, share grant and read policy isolate caches.
   const gpuScope = JSON.stringify([
     gpuArchiveContext?.id || "default", gpuSharedToken,
-    user?.id || null, user?.role || null, user?.treeAccess || null,
+    user?.id || null, user?.role || null, user?.treeAccess || null, branchRootKey(user?.branchRootIds),
     user?.personId || null, user?.fullAccess ?? null,
     user?.platformAdmin ?? null, user?.approved ?? null,
     props.restricted ?? false,
@@ -535,7 +536,7 @@ const Canvas = forwardRef<TreeCanvasHandle, Props>(function Canvas(
     enabled: viewPolicy.fragmentEnabled,
     remoteFragment: props.remoteFragment,
     filter: props.assistantFilter,
-    scopeKey: JSON.stringify([typeof window === "undefined" ? null : archiveContextAt(window.location.pathname)?.id, user?.id, user?.role, user?.treeAccess, user?.personId]),
+    scopeKey: JSON.stringify([typeof window === "undefined" ? null : archiveContextAt(window.location.pathname)?.id, user?.id, user?.role, user?.treeAccess, user?.personId, branchRootKey(user?.branchRootIds)]),
     focus: effectivePersonFocus,
   });
   const { expand: expandFragment } = fragment;
@@ -596,7 +597,7 @@ const Canvas = forwardRef<TreeCanvasHandle, Props>(function Canvas(
   useTouchZoom(container, flow, flatTree && !cameraLocked && !screen.fullscreen);
   useCtrlWheelZoom(container, flow, flatTree && !cameraLocked);
   const layoutAccessScope = user ? JSON.stringify([
-    archiveContextAt(window.location.pathname)?.id || "default", user.id, user.role, user.treeAccess, user.personId,
+    archiveContextAt(window.location.pathname)?.id || "default", user.id, user.role, user.treeAccess, user.personId, branchRootKey(user.branchRootIds),
   ]) : null;
   const { geometry: rawGeometry, renderVisible, ready, problem, layoutBusy: calculatingLayout, layoutKey: originalLayoutKey, updateKind, loadingPhase } =
     useTreeLayout(

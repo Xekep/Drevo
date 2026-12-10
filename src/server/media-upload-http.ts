@@ -7,7 +7,7 @@ import { MediaTooLargeError, type mediaStore } from "./media.ts";
 import { isSameOriginRequest } from "./same-origin.ts";
 import { assertCurrentArchiveActor, ForbiddenError } from "./users.ts";
 import { projectFamilyForUser } from "../domain/tree-access.ts";
-import { canEditArchive } from "../domain/access.ts";
+import { branchRootKey, canEditArchive } from "../domain/access.ts";
 import { registerMediaUpload } from "./media-access.ts";
 import { uploadQuota, UploadQuotaError } from "./upload-quota.ts";
 import type { MediaUsageLedger } from "./media-usage-ledger.ts";
@@ -198,6 +198,7 @@ export function mediaUploadHttp({
               current.approved !== actor.approved ||
               current.role !== actor.role ||
               (current.personId || "") !== (actor.personId || "") ||
+              branchRootKey(current.branchRootIds) !== branchRootKey(actor.branchRootIds) ||
               (current.treeAccess || "all") !== (actor.treeAccess || "all") ||
               !canEditArchive(current)
             )

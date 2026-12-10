@@ -17,7 +17,10 @@ test("document reads recheck revoked and narrowed access before responding", asy
     title: "Test",
     description: "",
     demo: false,
-    people: [],
+    people: [{
+      id: "additional-root", name: "Branch", surname: "Test", patronymic: "", birth: "",
+      birthPlace: "", sex: "u", generation: 1, column: 0, parents: [], spouses: [], sources: [],
+    }],
   });
   const admin: ArchiveUser = {
     id: "owner",
@@ -37,6 +40,8 @@ test("document reads recheck revoked and narrowed access before responding", asy
   await archive.db.prepare(
     "INSERT INTO documents(id,title,title_search,file_name,file_size,uploaded_by,created_at) VALUES(?,?,?,?,?,?,?)",
   ).run(documentId, "Private document", "private document", fileName, 9, admin.id, new Date().toISOString());
+  await archive.db.prepare("INSERT INTO document_people(document_id,person_id) VALUES(?,?)")
+    .run(documentId, "additional-root");
   let users: Array<ArchiveUser | null> = [];
   const auth = {
     canRead: async () => true,
@@ -59,6 +64,9 @@ test("document reads recheck revoked and narrowed access before responding", asy
   try {
     users = [null];
     assert.equal((await fetch(`${base}/api/documents`)).status, 403);
+    const extended = { ...scoped, branchRootIds: ["additional-root"] };
+    users = Array(12).fill(extended);
+    assert.match(await (await fetch(`${base}/api/documents/${documentId}`)).text(), /Private document/);
     for (const path of [
       "/api/documents",
       `/api/documents/${documentId}`,
@@ -74,6 +82,13 @@ test("document reads recheck revoked and narrowed access before responding", asy
         assert.ok(response.status === 403 || response.status === 404, `${path}: ${response.status}`);
         assert.equal(response.headers.get("content-range"), null);
         assert.doesNotMatch(await response.text(), /Private document|%PDF/);
+        users = path.endsWith("/file")
+          ? [extended, ...Array(10).fill(scoped)]
+          : [extended, extended, ...Array(10).fill(scoped)];
+        const revoked = await fetch(`${base}${path}`, { headers });
+        assert.ok([403, 404].includes(revoked.status), `branch removed: ${path}: ${revoked.status}`);
+        assert.equal(revoked.headers.get("content-range"), null);
+        assert.doesNotMatch(await revoked.text(), /Private document|%PDF/);
       }
     }
   } finally {

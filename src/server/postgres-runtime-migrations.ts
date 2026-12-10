@@ -485,4 +485,9 @@ export const postgresRuntimeMigrations: ReadonlyArray<
     "113_chronicle_settings.sql",
     { transaction: "schema" },
   ],
+  [
+    "SELECT 1 AS present FROM pg_trigger WHERE tgrelid=to_regclass('people') AND tgname='revoke_deleted_branch_root' AND NOT tgisinternal",
+    "114_member_branch_roots.sql",
+    { transaction: "schema" },
+  ],
 ];

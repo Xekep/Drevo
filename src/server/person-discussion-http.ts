@@ -1,3 +1,4 @@
+import { storedBranchRootKey } from "./branch-root-ids.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { openArchive } from "./database.ts";
 import type { createAuth } from "./auth.ts";
@@ -9,7 +10,7 @@ import {
 } from "./member-preview-access.ts";
 import { isScopedUser } from "../domain/tree-access.ts";
 import { scopedArchiveReader } from "./scoped-archive-reader.ts";
-import { isArchiveOwner } from "../domain/access.ts";
+import { branchRootKey, isArchiveOwner } from "../domain/access.ts";
 import { isSameOriginRequest } from "./same-origin.ts";
 import { auditStore } from "./audit.ts";
 import { ForbiddenError } from "./users.ts";
@@ -365,9 +366,10 @@ export function personDiscussionHttp({
                       role: string;
                       approved: boolean;
                       tree_access: string;
+                      branch_root_ids: string[];
                       person_id: string | null;
                     }>(
-                      `SELECT role,approved,tree_access,person_id FROM archive_memberships
+                      `SELECT role,approved,tree_access,person_id,branch_root_ids FROM archive_memberships
                WHERE archive_id=$1 AND user_id=$2 FOR SHARE NOWAIT`,
                       [db.archiveId, user.id],
                     )
@@ -377,6 +379,7 @@ export function personDiscussionHttp({
                   !preview &&
                   (!member?.approved ||
                     member.role !== user.role ||
+                    storedBranchRootKey(member.branch_root_ids) !== branchRootKey(user.branchRootIds) ||
                     (member.tree_access || "all") !==
                       (user.treeAccess || "all") ||
                     (member.person_id || null) !== (user.personId || null))

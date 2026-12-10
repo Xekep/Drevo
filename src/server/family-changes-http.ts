@@ -1,3 +1,4 @@
+import { branchRootKey } from "../domain/access.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { finished } from "node:stream/promises";
 import { type Change } from "../domain/changes.ts";
@@ -160,6 +161,7 @@ export function familyChangesHttp({
           current.id !== actor.id ||
           current.role !== actor.role ||
           current.personId !== actor.personId ||
+          branchRootKey(current.branchRootIds) !== branchRootKey(actor.branchRootIds) ||
           (current.treeAccess || "all") !== (actor.treeAccess || "all")
         )
           throw new ForbiddenError(

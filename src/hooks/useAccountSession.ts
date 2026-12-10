@@ -8,7 +8,7 @@ import {
 import { archiveFetch } from "../data/archive-fetch.ts";
 import { archiveContextAt } from "../domain/archive-context.ts";
 import { isScopedUser } from "../domain/tree-access.ts";
-import type { ArchiveUser, GlobalRole } from "../domain/access.ts";
+import { branchRootKey, type ArchiveUser, type GlobalRole } from "../domain/access.ts";
 import type { AccountSession } from "../shared/account-session.ts";
 import type { ArchiveView } from "../components/archive-navigation";
 import type { useArchive } from "./useArchive";
@@ -21,8 +21,9 @@ function sameCachedReadProjection(previous: ArchiveUser, current: ArchiveUser) {
   )
     return false;
   // Local/global role and tier changes affect actions, but not the family
-  // projection. Scoped graph visibility additionally depends on this anchor.
-  return !isScopedUser(previous) || previous.personId === current.personId;
+  // projection. A restricted projection also depends on its branch roots.
+  return !isScopedUser(previous) || (previous.personId === current.personId &&
+    branchRootKey(previous.branchRootIds) === branchRootKey(current.branchRootIds));
 }
 
 /** Owns session requests, their versions and the restored-page privacy gate. */
