@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { resolve, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openArchive } from "./database.ts";
+import { archivePagePath } from "../domain/archive-context.ts";
 import { removeStarterFamily } from "./demo-cleanup.ts";
 import { validateFamily } from "../domain/index.ts";
 import { createVkOAuth } from "./vk-oauth.ts";
@@ -617,6 +618,19 @@ export async function startServer(
         ),
         path = parsedUrl.pathname;
       if (!overridePath && canonicalPage(req, res, parsedUrl)) return;
+      if (!overridePath && !archiveId && !auth.local && path === "/" && !parsedUrl.search &&
+          (req.method === "GET" || req.method === "HEAD")) {
+        res.setHeader("Vary", "Cookie");
+        const selected = await auth.selectedArchive(req);
+        if (selected) {
+          res.writeHead(302, {
+            Location: archivePagePath(selected, "/tree", primaryArchiveId),
+            "Cache-Control": "private, no-store",
+          });
+          res.end();
+          return;
+        }
+      }
       if (path === "/api/admin/runtime" && req.method === "GET") {
         if (!(await auth.isPlatformAdmin(req)))
           return json(res, 403, { error: "Требуется администратор платформы" });

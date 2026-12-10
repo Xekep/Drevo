@@ -469,6 +469,17 @@ try {
   app = await startServer(0, join(directory, "root.sqlite"), true);
   const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
   const headers = { Cookie: `drevo_session=${token}` };
+  const home = (path: string, preference: string) => fetch(base + path, {
+    method: "HEAD", redirect: "manual", headers: { Cookie: headers.Cookie + "; " + preference },
+  });
+  const choice = "drevo_last_archive_shared-probe-reader=shared-probe-42";
+  const selectedHome = await home("/", choice);
+  assert.equal(selectedHome.status, 302);
+  assert.equal(selectedHome.headers.get("location"), "/a/shared-probe-42/tree");
+  assert.match(selectedHome.headers.get("cache-control") || "", /no-store/);
+  assert.equal((await home("/tree", choice)).status, 200);
+  assert.equal((await home("/", "drevo_last_archive_fixture-owner=shared-probe-42")).status, 200);
+  assert.equal((await home("/", "drevo_last_archive_shared-probe-reader=shared-fixture")).status, 200);
   const coldDurations: number[] = [];
   const began = performance.now();
   // Actual cold HTTP starts are concurrent, not a sequential warmup that

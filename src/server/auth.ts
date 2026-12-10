@@ -4,6 +4,8 @@ import type { ArchiveUser } from "../domain/access.ts";
 import { canEditArchive, isArchiveOwner } from "../domain/access.ts";
 import { hasCurrentPlatformAdmin } from "./platform-access.ts";
 import { archivePagePath } from "../domain/archive-context.ts";
+import { preferredArchive } from "../shared/archive-choice.ts";
+import { accountArchiveDirectory } from "./account-archives.ts";
 import { memberPreviewTarget } from "./member-preview-access.ts";
 import type { userStore } from "./users.ts";
 import {
@@ -203,8 +205,14 @@ export async function createAuth(
     await users.recordVisit(user.id);
     setCookie(res, token);
   }
+  function selectedArchive(req: IncomingMessage, signedInAccountId?: string) {
+    return preferredArchive(req.headers.cookie,
+      async () => signedInAccountId ?? (await sessionFor(req))?.userId ?? null,
+      (accountId, archiveId) => accountArchiveDirectory(db).contains(accountId, archiveId));
+  }
   return {
     local,
+    selectedArchive,
     currentUser,
     async accountId(req: IncomingMessage) {
       if (local) return null;
@@ -284,7 +292,8 @@ export async function createAuth(
         return login;
       });
       setCookie(res, result.session.token);
-      return archivePagePath(result.archiveId, "/tree", primaryArchiveId);
+      const selected = await selectedArchive(req, result.accountId);
+      return archivePagePath(selected ?? result.archiveId, "/tree", primaryArchiveId);
     },
     async sessionSummary(req: IncomingMessage) {
       if (local) return { currentExpiresAt: null, otherCount: 0 };

@@ -1,4 +1,5 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useState } from "react";
+import { chooseArchive } from "./archive-choice.ts";
 import {
   ArrowRight,
   Check,
@@ -21,9 +22,11 @@ type AccessibleArchive = {
   href: string;
 };
 export function ArchiveSwitcher({
+  accountId,
   onClose,
   beforeLeave,
 }: {
+  accountId?: string;
   onClose: () => void;
   beforeLeave?: () => boolean;
 }) {
@@ -51,18 +54,6 @@ export function ArchiveSwitcher({
       });
     return () => controller.abort();
   }, [attempt]);
-  const leave = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (
-      event.button === 0 &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.shiftKey &&
-      !event.altKey &&
-      beforeLeave &&
-      !beforeLeave()
-    )
-      event.preventDefault();
-  };
   const filtered = archives?.filter((item) =>
     item.title
       .toLocaleLowerCase("ru")
@@ -151,7 +142,7 @@ export function ArchiveSwitcher({
                         className="archive-switcher-row"
                         href={item.href}
                         title={item.title}
-                        onClick={leave}
+                        onClick={event => chooseArchive(event, accountId, item.id, beforeLeave)}
                       >
                         {content}
                       </a>

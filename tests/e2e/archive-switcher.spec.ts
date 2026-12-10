@@ -59,8 +59,17 @@ test("the primary archive opens its server-provided short address from the switc
   await expect(link).toHaveAttribute("href", "/tree");
   await link.click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/tree");
+  const choice = async () => (await page.context().cookies())
+    .find(cookie => cookie.name === "drevo_last_archive_switch-reader")?.value;
+  expect(await choice()).toBe("legacy-primary");
   await page.goto("/account");
   await expect(page.getByRole("link", { name: "Открыть древо «Основное древо»" })).toHaveAttribute("href", "/tree");
+  await page.getByRole("link", { name: "Открыть древо «Другое древо»" }).click();
+  await expect(page).toHaveURL(/\/a\/other-tree\/tree$/);
+  expect(await choice()).toBe("other-tree");
+  await page.goto("/tree");
+  await expect(page).toHaveURL(/\/tree$/);
+  expect(await choice()).toBe("other-tree");
 });
 
 test("menu switches between owned and invited archives without offering pending access", async ({
@@ -134,6 +143,7 @@ test("menu switches between owned and invited archives without offering pending 
   await opened.waitForLoadState("domcontentloaded");
   expect(new URL(opened.url()).pathname).toBe("/a/invited-archive/tree");
   expect(new URL(page.url()).pathname).toBe("/a/own-archive/tree");
+  expect((await page.context().cookies()).some(cookie => cookie.name.startsWith("drevo_last_archive_"))).toBe(false);
   await opened.close();
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");

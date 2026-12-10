@@ -1,4 +1,5 @@
 import type { AccountSession } from "../shared/account-session.ts";
+import { chooseArchive } from "./archive-choice.ts";
 import { archiveFetch } from "../data/archive-fetch.ts";
 import { useEffect, useState } from "react";
 import {
@@ -72,7 +73,7 @@ type AccountArchive = {
   current: boolean;
   href: string;
 };
-function ArchiveList({ archives }: { archives: AccountArchive[] }) {
+function ArchiveList({ archives, accountId }: { archives: AccountArchive[]; accountId?: string }) {
   return (
     <div className="account-archive-list" aria-label="Доступные древа">
       {archives.map((item) => (
@@ -89,6 +90,7 @@ function ArchiveList({ archives }: { archives: AccountArchive[] }) {
           {item.approved ? (
             <a
               href={item.href}
+              onClick={event => chooseArchive(event, accountId, item.id)}
               aria-label={`Открыть древо «${item.title}»`}
             >
               Открыть <ArrowRight size={15} aria-hidden="true" />
@@ -468,7 +470,7 @@ export function AccountPage({
                         Загружаем древа…
                       </p>
                     ) : archives.length ? (
-                      <ArchiveList archives={archives} />
+                      <ArchiveList archives={archives} accountId={session?.account?.id || accountId} />
                     ) : (
                       <p className="account-card-copy">
                         Пока нет доступных древ. Создайте своё или откройте
