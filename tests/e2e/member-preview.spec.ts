@@ -322,7 +322,7 @@ test("member preview exposes view settings without writing either account or gue
   }
   await anchor.getByRole("button", { name: "Снять ограничения поколений", exact: true }).click();
   await expect(anchor).toHaveCount(0);
-  await expect(canvas).toHaveAttribute("data-layout-people", "4");
+  await expect(canvas).toHaveAttribute("data-layout-people", String(family.people.length));
   expect(await mountedViewport!.evaluate((element) => element.isConnected)).toBe(true);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("drevo:guest-tree-preferences:v1")!)))
     .toEqual({ reverseTimeline: true, colorScheme: "white" });
