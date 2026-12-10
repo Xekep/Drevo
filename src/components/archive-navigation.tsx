@@ -327,6 +327,7 @@ export function ArchiveNavigation({
       )}
       {switchingArchive && (
         <ArchiveSwitcher
+          accountId={account?.id || user?.id}
           onClose={() => setSwitchingArchive(false)}
           beforeLeave={onPlatformLeave}
         />
