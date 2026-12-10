@@ -604,9 +604,9 @@ test("старое однострочное описание переносит�
   }).click();
   await expect(dialog.getByLabel("Направление / специальность")).toHaveValue("Школа");
   await dialog.getByLabel("Направление / специальность").fill("Программная инженерия");
+  await dialog.locator(".event-extra > summary").click();
   await dialog.getByLabel("Квалификация / степень").fill("Бакалавр");
   await dialog.getByLabel("Результат обучения").selectOption("completed");
-  await dialog.locator(".event-extra > summary").click();
   await dialog.getByRole("button", { name: /Добавить источник \(ссылка или документ/ }).click();
   const source = dialog.locator(".event-source-editor").last();
   await source.getByLabel("Источник", { exact: true }).fill("Учебная справка");
@@ -623,6 +623,57 @@ test("старое однострочное описание переносит�
     { title: "Аттестат", type: "", reference: "5" },
     expect.objectContaining({ title: "Учебная справка", url: "https://example.org/study" }),
   ]);
+});
+
+test("смена типа события показывает его поля и сохраняет введённый диапазон", async ({ page }) => {
+  const read = await editor(page);
+  const form = page.locator(".person-editor-form");
+  const dialog = page.getByRole("dialog", { name: "Событие жизни", exact: true });
+  const type = dialog.getByRole("combobox", { name: "Событие", exact: true });
+  const end = dialog.getByLabel("Конец периода", { exact: true });
+  await form.locator(".legacy-marriage-editor > summary").click();
+  await form.locator(".legacy-marriage-editor .life-event-editor > summary").click();
+  await expect(dialog.getByLabel("Дата брака", { exact: true })).toHaveValue("1988");
+  await expect(dialog.getByLabel("Место заключения брака")).toBeVisible();
+  await type.selectOption("divorce");
+  await expect(dialog.getByLabel("Дата развода", { exact: true })).toHaveValue("1988");
+  await expect(dialog.getByLabel("Место развода")).toBeVisible();
+  await expect(end).toBeHidden();
+  await dialog.getByRole("button", { name: "Отмена", exact: true }).click();
+  await form.locator(".event-editor > summary").click();
+  await form.getByRole("button", { name: "Добавить событие" }).click();
+  await expect(dialog.getByLabel("Место проживания")).toBeVisible();
+  await expect(end).toBeVisible();
+  await type.selectOption("military");
+  await expect(dialog.getByLabel("Начало службы", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Окончание службы", { exact: true })).toBeVisible();
+  for (const [kind, date, place] of [
+    ["move", "Дата переезда", "Куда переехал(а)"], ["burial", "Дата захоронения", "Место захоронения"],
+    ["other", "Дата", "Место"], ["baptism", "Дата крещения", "Место крещения"],
+  ]) {
+    await type.selectOption(kind);
+    await expect(dialog.getByLabel(date, { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel(place, { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel("Откуда переехал(а)")).toHaveCount(kind === "move" ? 1 : 0);
+    await expect(dialog.getByLabel("Что произошло")).toHaveCount(kind === "other" ? 1 : 0);
+    await expect(dialog.getByLabel("Воинское звание")).toHaveCount(0);
+    await expect(end).toBeHidden();
+  }
+  await dialog.getByLabel("Дата крещения", { exact: true }).fill("1981");
+  await dialog.locator(".event-extra > summary").click();
+  await expect(end).toBeHidden();
+  await dialog.getByText("Указать период", { exact: true }).click();
+  await end.fill("1982");
+  await finishPersonDetail(page);
+  await form.locator(".event-editor .life-event-editor > summary").filter({ hasText: "Крещение" }).click();
+  await expect(end).toBeVisible();
+  await expect(end).toHaveValue("1982");
+  await end.clear();
+  await expect(end).toBeFocused();
+  await end.fill("1983");
+  await savePersonDetails(page);
+  expect(read().people.find(person => person.id === "e2e-child")!.events)
+    .toContainEqual(expect.objectContaining({ type: "baptism", date: "1981", endDate: "1983" }));
 });
 
 test("для работы и военной службы показываются собственные поля", async ({ page }, info) => {
