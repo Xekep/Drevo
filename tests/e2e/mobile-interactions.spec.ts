@@ -3,7 +3,7 @@ import { familyViewAction } from "./tree-toolbar-actions";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function touchGesture(page: Page, target: Locator, dy: number, hold = 0,
-  afterStart?: () => Promise<void>) {
+  afterStart?: () => Promise<void>, beforeRelease?: () => Promise<void>) {
   const box = await target.boundingBox();
   expect(box).not.toBeNull();
   const x = box!.x + box!.width / 2;
@@ -25,6 +25,7 @@ async function touchGesture(page: Page, target: Locator, dy: number, hold = 0,
       await page.waitForTimeout(25);
     }
   }
+  await beforeRelease?.();
   await session.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
@@ -153,10 +154,44 @@ test("downward swipes dismiss mobile photo details and a person's card", async (
   const person = page.locator(".photo-person-sidebar");
   await expect(person).toBeVisible();
   await expect(info).toBeHidden();
+  let startY = 0;
+  const panelY = () => person.evaluate(el => el.getBoundingClientRect().y);
   await touchGesture(page, person, 110, 0, async () => {
     releaseDetails();
     await expect(person.getByRole("status", { name: "Загрузка сведений человека" })).toHaveCount(0);
+    startY = await panelY();
+  }, async () => {
+    expect((await panelY()) - startY).toBeCloseTo(110, 0);
+    await person.evaluate(sheet => {
+      const photo = sheet.closest("dialog")!;
+      const releasedAt = sheet.getBoundingClientRect().top;
+      sheet.addEventListener("touchend", () => {
+        const sample = () => {
+          if (!sheet.isConnected) return;
+          if (sheet.getBoundingClientRect().top > releasedAt + 1)
+            photo.dataset.sheetContinuedAfterRelease = "true";
+          else requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }, { once: true });
+    });
   });
   await expect(person).toHaveCount(0);
+  await expect(page.locator("dialog.photo-lightbox")).toHaveAttribute("data-sheet-continued-after-release", "true");
+  await expect(info).toBeHidden();
+  await expect(page.locator(".photo-info-toggle")).toHaveAttribute("aria-expanded", "false");
+  await expect(page).toHaveURL(/\/photo\/e2e-mobile-photo$/);
+
+  await page.locator(".photo-info-toggle").tap();
   await expect(info).toBeVisible();
+  await info.locator(".photo-person-name").tap();
+  startY = await panelY();
+  await touchGesture(page, person, 21, 0, undefined, async () => {
+    expect((await panelY()) - startY).toBeCloseTo(21, 0);
+  });
+  await expect.poll(panelY).toBeCloseTo(startY, 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await touchGesture(page, person, 110);
+  await expect(person).toHaveCount(0);
+  await expect(info).toBeHidden();
 });

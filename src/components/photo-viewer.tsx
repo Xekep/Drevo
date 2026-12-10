@@ -31,7 +31,7 @@ import {
 import { photoLabel } from "../domain/photo-metadata";
 import { PersonSearch } from "./person-search";
 import { usePhotoSwipe } from "./use-photo-swipe";
-import { useDockSwipe } from "../hooks/useDockSwipe";
+import { usePhotoSheetSwipe } from "../hooks/usePhotoSheetSwipe";
 import { mediaPreview } from "../domain/media-preview";
 import { MemberPreviewExit } from "./member-preview-exit";
 import { archiveResourceUrl } from "../domain/archive-context.ts";
@@ -147,20 +147,16 @@ function PhotoViewerContent({
   const canEdit = allowedEdit && editing;
   const navigationLocked = canEdit || busy;
   const photoTools = useRef<HTMLElement>(null);
-  const dismissOverlay = () => {
-    if (viewedPersonId) {
-      setViewedPersonId(null);
-      setHighlightedPerson(null);
-    } else setInfoOpen(false);
-  };
-  useDockSwipe(
-    photoTools,
-    photoTools,
-    true,
-    infoOpen && !canEdit && !viewedPerson,
+  const personTools = useRef<HTMLElement>(null);
+  const dismissOverlay = useCallback(() => {
+    setViewedPersonId(null);
+    setHighlightedPerson(null);
+    setInfoOpen(false);
+  }, []);
+  const dismissSheet = usePhotoSheetSwipe(
+    viewedPerson ? personTools : photoTools,
+    !!viewedPerson || (infoOpen && !canEdit),
     dismissOverlay,
-    () => {},
-    true,
   );
   useEffect(() => {
     // Only the two adjacent display previews; original files remain on demand.
@@ -180,7 +176,7 @@ function PhotoViewerContent({
     onNavigate,
     onTap: () => setShowTags((value) => !value),
     onDismiss:
-      (infoOpen || !!viewedPerson) && !canEdit ? dismissOverlay : undefined,
+      infoOpen && !canEdit ? dismissSheet : undefined,
   });
   function navigate(direction: -1 | 1) {
     slide.navigate(direction, imageSpace.current?.clientWidth || 0);
@@ -981,6 +977,7 @@ function PhotoViewerContent({
         </aside>
         {viewedPerson && (
           <PhotoPersonSidebar
+            sidebar={personTools}
             person={viewedPerson}
             detailsLoading={hasPersonDetails?.(viewedPerson.id) === false}
             family={family}

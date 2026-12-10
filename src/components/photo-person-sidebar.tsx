@@ -1,10 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, type RefObject } from "react";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { fullName, type Family, type Person } from "../domain";
 import { PersonPanel } from "./person-panel";
-import { useDockSwipe } from "../hooks/useDockSwipe";
 
 type Props = {
+  sidebar: RefObject<HTMLElement | null>;
   person: Person;
   detailsLoading?: boolean;
   family: Family;
@@ -16,6 +16,7 @@ type Props = {
 };
 
 export function PhotoPersonSidebar({
+  sidebar,
   person,
   detailsLoading = false,
   family,
@@ -25,13 +26,10 @@ export function PhotoPersonSidebar({
   onTree,
   onBack,
 }: Props) {
-  const sidebar = useRef<HTMLElement>(null);
-  useDockSwipe(sidebar, sidebar, true, true, onBack, () => {}, true);
-
   useEffect(() => {
     sidebar.current?.focus({ preventScroll: true });
     sidebar.current?.scrollTo(0, 0);
-  }, [person.id]);
+  }, [person.id, sidebar]);
 
   return (
     <aside
