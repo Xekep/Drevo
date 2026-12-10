@@ -4,6 +4,8 @@ import type { TreeGeometry } from "../src/domain/tree-layout.ts";
 import { familyBranchMoves, FAMILY_BRANCH_LIMITS } from "../src/domain/family-branch-moves.ts";
 import { familyRowNoWorse, reorderFamilyRow, routeFamilyMove, translateFamilyBlocks } from "../src/domain/family-row-moves.ts";
 import { optimizeFamilyRows } from "../src/domain/family-row-order.ts";
+import { alignCrossedAncestry } from "../src/domain/final-family-branches.ts";
+import { relocateTerminalFamilies } from "../src/domain/terminal-family-placement.ts";
 import { placedFamilyRows } from "../src/domain/local-family-order.ts";
 import { createGeometryContactScorer, type UnionBranch } from "../src/domain/union-layout.ts";
 import { FAMILY_ROW_GAP } from "../src/domain/tree-layout-constants.ts";
@@ -72,6 +74,67 @@ function translated(before: TreeGeometry, after: TreeGeometry, moved: Set<string
   assert.deepEqual(after.nodeSize, before.nodeSize);
   assert.deepEqual(after.branches!.map((b) => [b.id, b.source, b.target, b.relations]),
     before.branches!.map((b) => [b.id, b.source, b.target, b.relations]));
+}
+
+for (const reverse of [false, true]) {
+  test(`leaf siblings move with their parent into different available slots in adjacent generations (reverse=${reverse})`, () => {
+    const upper: [string, number][] = [["L", 500], ["M", 1100], ["A", 1600], ["B", 1950], ["R", 2450]];
+    const lower: [string, number][] = [["x", 0], ["y", 700], ["z", 1200], ["b1", 1700],
+      ["a1", 2050], ["a2", 2360], ["b2", 2800], ["q", 3250]];
+    const parents: [string, number][] = [["p", 750], ["r", 350]];
+    const children: [string, number][] = [["one", 0], ["u", 284], ["v", 568], ["w", 852], ["two", 1200]];
+    const descendants: [string, number][] = [["u1", 284], ["v1", 568], ["w1", 852], ["two1", 1200]];
+    const positions = [upper, lower, parents, children, descendants].flatMap((row, i) =>
+      row.map(([id, x]): TreeGeometry["positions"][number] => [id, { x, y: i * 500 }]));
+    const fixture = geometry(positions, [
+      child("A", "a1", positions, 330), child("A", "a2", positions, 330),
+      child("B", "b1", positions, 370), child("B", "b2", positions, 370),
+      child("p", "one", positions, 1380), child("p", "two", positions, 1380),
+      ...["u", "v", "w"].map(id => child("r", id, positions, 1340)),
+      ...["two", "u", "v", "w"].map(id => child(id, id + "1", positions, 1840)),
+    ]);
+    const before = reverse ? mirror(fixture) : fixture, score = scorer();
+    const after = relocateTerminalFamilies(before, [], size, score);
+    assert.equal(score(before).crossings, 7);
+    assert.equal(score(after).crossings, 0);
+    assert.ok(score(after).length < score(before).length);
+    assert.equal(score(after).cardHits, 0);
+    assert.equal(score(after).overlaps, 0);
+    assert.deepEqual(after.generationBands, before.generationBands);
+    for (const id of ["b1", "b2"])
+      assert.equal(after.branches!.find(b => b.target === id), before.branches!.find(b => b.target === id));
+    const placed = new Map(after.positions);
+    for (const id of ["u", "v", "w"])
+      assert.equal(placed.get(id)!.x, placed.get(id + "1")!.x);
+  });
+}
+
+for (const reverse of [false, true]) {
+  test(`a conflicting line can bring both earlier generations towards their descendant (reverse=${reverse})`, () => {
+    const positions: TreeGeometry["positions"] = [
+      ["A", { x: 1200, y: 0 }], ["B", { x: 600, y: 0 }],
+      ["P", { x: 1200, y: 500 }], ["Q", { x: 600, y: 500 }],
+      ["p", { x: 0, y: 1000 }], ["q", { x: 600, y: 1000 }],
+    ];
+    const base = geometry(positions, [
+      child("A", "P", positions, 350), child("B", "Q", positions, 370),
+      child("P", "p", positions, 850), child("Q", "q", positions, 870),
+    ]);
+    const before = reverse ? mirror(base) : base;
+    const score = scorer(), after = alignCrossedAncestry(before, [], size, score);
+    assert.equal(score(before).crossings, 1);
+    assert.equal(score(after).crossings, 0);
+    assert.ok(score(after).length < score(before).length);
+    assert.equal(score(after).cardHits, 0);
+    assert.equal(score(after).overlaps, 0);
+    const placed = new Map(after.positions);
+    assert.equal(placed.get("A")!.x, placed.get("P")!.x);
+    assert.equal(placed.get("P")!.x, placed.get("p")!.x);
+    assert.deepEqual(after.generationBands, before.generationBands);
+    const pinned = positions.filter(([id]) => id !== "q")
+      .map(([id]) => ({ from: id, to: "q", type: "godparent" as const }));
+    assert.equal(alignCrossedAncestry(before, pinned, size, score), before);
+  });
 }
 
 for (const reverse of [false, true]) {

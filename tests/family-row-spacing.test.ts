@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spaceFamilyRows } from "../src/domain/family-row-spacing.ts";
+import { compactEmptyColumns } from "../src/domain/family-empty-columns.ts";
+import { completeRoutingQuality } from "../src/domain/routing-quality.ts";
 import { createGeometryContactScorer } from "../src/domain/union-layout.ts";
 import { placedFamilyRows } from "../src/domain/local-family-order.ts";
 import type { TreeGeometry } from "../src/domain/tree-layout.ts";
@@ -35,4 +37,40 @@ test("readability spacing separates whole couples without widening their interna
   assert.deepEqual(geometry, saved);
   assert.equal(spaceFamilyRows({ ...geometry, positions: Array.from({ length: 1201 }, (_, i) => [String(i), { x: i * 300, y: 0 }]) }, size,
     () => { throw new Error("oversized graphs must skip the spacing search"); }).positions.length, 1201);
+});
+
+test("empty columns shorten family lines while preserving card anchors and the crossing of an additional tie", () => {
+  const size = { width: 220, height: 264 };
+  const geometry: TreeGeometry = {
+    mode: "generations", reverse: false, start: 1700, offset: 0,
+    positions: [["a", { x: 0, y: 0 }], ["b", { x: 2000, y: 500 }], ["c", { x: 2252, y: 500 }],
+      ["unrelated", { x: 2572, y: 500 }]],
+    blocks: [{ id: "couple", members: ["b", "c"], x: 2000, y: 500, width: 472, height: 264 }],
+    branches: [{ id: "child:a:b", source: "a", target: "b", union: "family",
+      relations: [{ from: "a", to: "b", type: "parent" }],
+      route: { sourceHandle: "bottom", targetHandle: "top", points: [
+        { x: 110, y: 264 }, { x: 110, y: 350 }, { x: 2110, y: 350 }, { x: 2110, y: 500 },
+      ] },
+    }],
+    routes: [["tie", { sourceHandle: "top", targetHandle: "bottom", points: [
+      { x: 1000, y: 300 }, { x: 1000, y: 410 },
+    ] }]],
+  };
+  const original = structuredClone(geometry);
+  const after = compactEmptyColumns(geometry, size), positions = new Map(after.positions);
+  assert.equal(positions.get("b")!.x, 220 + 2 * (88 + 10));
+  assert.equal(positions.get("c")!.x - positions.get("b")!.x, 252);
+  assert.equal(positions.get("unrelated")!.x - positions.get("c")!.x - size.width, 100);
+  assert.equal(after.blocks![0].x, positions.get("b")!.x);
+  assert.equal(after.blocks![0].width, 472);
+  assert.deepEqual(after.branches![0].route.points.at(-1), { x: positions.get("b")!.x + 110, y: 500 });
+  assert.equal(after.routes![0][1].points[0].x, 220 + 88 + 10);
+  const beforeQuality = completeRoutingQuality(geometry), afterQuality = completeRoutingQuality(after);
+  assert.equal(beforeQuality.crossings, 1);
+  assert.equal(afterQuality.crossings, beforeQuality.crossings);
+  assert.equal(afterQuality.contacts, beforeQuality.contacts);
+  assert.equal(afterQuality.bends, beforeQuality.bends);
+  assert.ok(afterQuality.length < beforeQuality.length);
+  assert.deepEqual(geometry, original);
+  assert.equal(compactEmptyColumns(after, size), after);
 });

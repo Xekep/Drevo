@@ -230,19 +230,20 @@ export function useTreeLayout(
         } else if (mode === "generations" && (changingProjection || !previousGeometry)) {
           void (changingProjection ? Promise.resolve(undefined) : readLayoutHistory(cacheScope, key, projection)).then(async history => {
             if (cancelled) return;
-            // A small edit of this projection keeps its local history. A new
-            // view must still consult/warm the server, even with an old scene.
-            if (history) return calculate(history);
+            // Keep a displayed scene stable during live edits. On first paint,
+            // race the saved history against an exact shared layout instead.
+            if (history && last?.scope === cacheScope) return calculate(history);
             waitingForShared = true;
             let localStarted = false;
             const startLocal = () => {
               if (localStarted || cancelled || settled) return;
               localStarted = true;
-              calculate();
+              calculate(history);
             };
             // Give a fast cache hit time to arrive, then use whichever result
             // is ready first. Never replace a layout that is already displayed.
-            localTimer = setTimeout(startLocal, SHARED_LAYOUT_HEAD_START_MS);
+            if (history) startLocal();
+            else localTimer = setTimeout(startLocal, SHARED_LAYOUT_HEAD_START_MS);
             const shared = await readSharedLayout(input, key, sharedRequest.signal);
             if (cancelled || settled) return;
             waitingForShared = false;

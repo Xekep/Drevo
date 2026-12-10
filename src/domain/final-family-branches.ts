@@ -6,11 +6,49 @@ import { familyBranchMoves } from "./family-branch-moves.ts";
 import { mirroredFamilyBranches } from "./family-branch-mirror.ts";
 import { routeFamilyMove, type FamilyRowScore } from "./family-row-moves.ts";
 import { routeRelationships } from "./edge-routing.ts";
+import { completeRoutingQuality } from "./routing-quality.ts";
+import { bundleFamilyBranches } from "./family-branch-bundling.ts";
 import {
   finishColdFamilyLayout,
   preferFamilyLayout,
   refineFinalCoupleOrder,
 } from "./family-layout-candidates.ts";
+
+/** A distant child's ancestors may fit together on the other side of a
+ * generation. Retain internal routes and only reroute the cut edges. */
+export function alignCrossedAncestry(
+  original: TreeGeometry,
+  links: Pick<FamilyLink, "type" | "from" | "to">[],
+  size: TreeNodeSize,
+  score: FamilyRowScore,
+): TreeGeometry {
+  if (original.mode !== "generations" || original.positions.length > 600 || !score(original).crossings)
+    return original;
+  const { contacts, crossed } = familyBlockConflicts(original);
+  const roots = [...contacts].filter(([id]) => crossed.has(id))
+    .sort((a, b) => b[1] - a[1]).slice(0, 16)
+    .map(([id]) => ({ blocks: [id], preferredShift: 0, direction: "ancestors" as const }));
+  const pinnedPeople = new Set(links.flatMap(link => [link.from, link.to]));
+  const pinned = new Set(original.occurrences?.filter(o => pinnedPeople.has(o.personId)).map(o => o.id));
+  const before = score(original);
+  const moves = familyBranchMoves(original, size, roots)
+    .filter(move => ![...move.moved].some(id => pinned.has(id)))
+    .map(move => ({ move, quality: score(move.geometry) }))
+    .filter(({ quality }) => quality.crossings < before.crossings && quality.length < before.length)
+    .sort((a, b) => a.quality.crossings - b.quality.crossings ||
+      a.quality.contacts - b.quality.contacts || a.quality.length - b.quality.length);
+  if (!moves.length) return original;
+  const baseline = completeRoutingQuality(original);
+  for (const { move } of moves.slice(0, 2)) {
+    const candidate = bundleFamilyBranches(routeFamilyMove(move, size, move.preserved));
+    if (!preferFamilyLayout(candidate, original, size, score)) continue;
+    const next = completeRoutingQuality(candidate);
+    if (next.crossings < baseline.crossings && next.contacts <= baseline.contacts &&
+      next.length < baseline.length && next.bends <= baseline.bends)
+      return candidate;
+  }
+  return original;
+}
 
 /** Cold alternatives for independent sides of connected families. Accepted
  * proposals are checked as complete scenes, using only geometry and relations.

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomFamily } from "../layout-fixtures";
-import { crowdedFamily } from "../local-family-space-fixture";
+import { crowdedFamily, spaceSize } from "../local-family-space-fixture";
+import { localTreeLayout } from "../../src/domain/local-tree-layout";
 
 for (const reverse of [false, true]) test(`saved crowded scene opens a partner slot through the real Worker (reverse=${reverse})`, async ({ page }) => {
   // Reuse a real server fixture ID so opening its profile exercises the actual
@@ -155,9 +156,20 @@ for (const reverse of [false, true]) test(`large live overview grows a family wi
   expect(errors).toEqual([]);
 });
 
-test("reopening after a collaborator adds a partner reuses persistent history with fresh data", async ({ page }) => {
+for (const winner of ["worker", "server"] as const) test(`reopening after a collaborator adds a partner uses the first ready ${winner} layout`, async ({ page }) => {
   const fixture = crowdedFamily(205, 2, false);
+  const geometry = localTreeLayout(fixture.next, fixture.input, fixture.geometry, spaceSize)!.geometry;
   let changed = false;
+  let releaseShared!: () => void;
+  const delayed = new Promise<void>(resolve => { releaseShared = resolve; });
+  await page.route("**/api/tree-layout", async route => {
+    if (!changed) return route.fulfill({ json: { geometry: null } });
+    await delayed;
+    const hash = route.request().postDataJSON().hash;
+    // The client can abort this request after the Worker wins.
+    if (winner === "worker") return route.fulfill({ json: { hash, geometry } }).catch(() => {});
+    await route.fulfill({ json: { hash, geometry } });
+  });
   await page.route("**/api/family?projection=overview", async route => {
     const response = await route.fetch(), data = await response.json();
     const sample = data.family.people[0];
@@ -181,6 +193,8 @@ test("reopening after a collaborator adds a partner reuses persistent history wi
         if (this.layout && !sessionStorage.getItem("history-seeded") && !body.previousInput) {
           sessionStorage.setItem("history-seeded", "yes");
           super.postMessage({ ...body, previousInput: { people: body.people, links: body.links }, previousGeometry: seed });
+        } else if (this.layout && body.previousInput) {
+          Object.assign(window, { releaseHistory: () => super.postMessage(message) });
         } else super.postMessage(message);
       }
     };
@@ -190,10 +204,22 @@ test("reopening after a collaborator adds a partner reuses persistent history wi
   await expect(canvas).toHaveAttribute("data-layout-ready", "true");
   await expect.poll(() => stored(page)).toBe(1);
   changed = true;
-  await page.reload();
-  await expect(canvas).toHaveAttribute("data-layout-update", "local");
-  await expect(canvas).toHaveAttribute("data-layout-ready", "true");
-  await expect.poll(() => stored(page)).toBe(2);
+  const sent = page.waitForRequest(request => new URL(request.url()).pathname === "/api/tree-layout");
+  try {
+    await page.reload();
+    await sent;
+    await expect.poll(() => page.evaluate(() => "releaseHistory" in window)).toBe(true);
+    if (winner === "worker") await page.evaluate(() => (window as typeof window & { releaseHistory: () => void }).releaseHistory());
+    else releaseShared();
+    const update = winner === "worker" ? "local" : "cached";
+    await expect(canvas).toHaveAttribute("data-layout-ready", "true");
+    await expect(canvas).toHaveAttribute("data-layout-update", update);
+    releaseShared();
+    await expect.poll(() => stored(page)).toBe(2);
+    await expect(canvas).toHaveAttribute("data-layout-update", update);
+  } finally {
+    releaseShared();
+  }
 });
 
 test("medium tree edits pass the previous geometry to the layout worker", async ({ page }, testInfo) => {

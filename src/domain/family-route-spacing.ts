@@ -3,6 +3,7 @@ import { segmentsCross, type Point } from "./layout-order.ts";
 import { routingQuality } from "./routing-quality.ts";
 import type { TreeGeometry } from "./tree-layout.ts";
 import { treeNodeSize } from "./tree-layout-constants.ts";
+import { spaceAdditionalRoutes } from "./additional-route-spacing.ts";
 
 const CLEARANCE = 20;
 const MIN_OVERLAP = 48;
@@ -14,6 +15,10 @@ type Channel = Box & { union: string; y: number; offset: number; parts: Segment[
 
 /** A sibling corridor moves as a unit, after card and route placement are finished. */
 export function spaceFamilyRoutes(geometry: TreeGeometry, size = geometry.nodeSize || treeNodeSize()): TreeGeometry {
+  return spaceAdditionalRoutes(spaceFamilyBranches(geometry, size), size);
+}
+
+function spaceFamilyBranches(geometry: TreeGeometry, size: ReturnType<typeof treeNodeSize>): TreeGeometry {
   const branches = geometry.branches;
   if (!branches || branches.length < 2) return geometry;
   const routes = [...branches.map(b => b.route), ...(geometry.routes || []).map(([, route]) => route)];

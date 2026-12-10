@@ -4,6 +4,8 @@ import { segmentsCross, type Point } from "./layout-order.ts";
 
 type Handle = "top" | "bottom" | "left" | "right";
 type Relation = { from: string; to: string; type: string };
+/** Clearance between a routed segment and the body of a card. */
+export const ROUTE_CARD_PADDING = 10;
 export type EdgeRoute = {
   sourceHandle: Handle;
   targetHandle: Handle;
@@ -186,10 +188,10 @@ export function routeRelationships(
   for (const [id, p] of positions) {
     if (pointNodes.has(id)) continue;
     obstacles.add({
-      left: p.x - 10,
-      right: p.x + width + 10,
-      top: p.y - 10,
-      bottom: p.y + height + 10,
+      left: p.x - ROUTE_CARD_PADDING,
+      right: p.x + width + ROUTE_CARD_PADDING,
+      top: p.y - ROUTE_CARD_PADDING,
+      bottom: p.y + height + ROUTE_CARD_PADDING,
     });
   }
   const edges = new Map<string, Relation>();

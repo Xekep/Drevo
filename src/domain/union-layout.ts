@@ -30,7 +30,10 @@ import { presetGenerationLayers } from "./union-layers.ts";
 import { optimizeFamilyRows, refineColdPlacement } from "./family-row-order.ts";
 import { optimizeMultiPartnerOrder } from "./multi-partner-order.ts";
 import { optimizeJointFamilyOrder } from "./joint-family-order.ts";
-import { optimizeFinalFamilyBranches } from "./final-family-branches.ts";
+import { alignCrossedAncestry, optimizeFinalFamilyBranches } from "./final-family-branches.ts";
+import { compactEmptyColumns } from "./family-empty-columns.ts";
+import { relocateTerminalFamilies } from "./terminal-family-placement.ts";
+import { closeSiblingGaps } from "./sibling-gaps.ts";
 import { routingContactScore } from "./routing-quality.ts";
 import { incrementalRouteScorer } from "./incremental-route-score.ts";
 import { incrementalCardContacts } from "./incremental-card-contacts.ts";
@@ -1330,5 +1333,7 @@ export async function unionGeometry(
     }
   }
   const compact = slideFamilyRows(repairAdditionalRoutes(complete, links, size), links, size, finalScore);
-  return repairColdFamilyRoutes(compact, size, finalScore);
+  const aligned = alignCrossedAncestry(repairColdFamilyRoutes(compact, size, finalScore), links, size, finalScore);
+  const siblings = closeSiblingGaps(compactEmptyColumns(aligned, size), people, links, size, finalScore);
+  return relocateTerminalFamilies(siblings, links, size, finalScore);
 }
