@@ -339,6 +339,7 @@
     display: none;
     position: absolute;
     inset: auto 0 0;
+    bottom: calc(0px - var(--dock-drag, 0px));
     max-height: 75dvh;
     padding: 60px 22px max(24px, env(safe-area-inset-bottom));
     border: 1px solid var(--line);
@@ -346,6 +347,11 @@
     border-radius: 18px 18px 0 0;
     background: var(--paper);
     z-index: 4;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .photo-lightbox .photo-tools:not(.is-dragging) {
+      transition: bottom 160ms ease-out;
+    }
   }
   .photo-lightbox .photo-person-sidebar {
     max-height: 68dvh;

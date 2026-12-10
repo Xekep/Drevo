@@ -5,7 +5,7 @@ export function bindDockContentSwipe(
   panel: HTMLElement,
   heading: HTMLElement,
   expanded: boolean,
-  onClose: () => void,
+  onClose: (dragY: number) => void,
   onExpand: () => void,
 ) {
   let gesture: {
@@ -110,7 +110,7 @@ export function bindDockContentSwipe(
       expanded,
     );
     reset();
-    if (action === "close") onClose();
+    if (action === "close") onClose(Math.max(0, touch.clientY - current.y));
     if (action === "expand") onExpand();
   };
   const cancel = () => {
