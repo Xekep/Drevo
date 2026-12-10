@@ -18,7 +18,7 @@ import {
   archivePageSize,
 } from "../domain/archive-projection.ts";
 import { isScopedUser, projectFamilyForUser } from "../domain/tree-access.ts";
-import { isArchiveOwner } from "../domain/access.ts";
+import { branchRootKey, isArchiveOwner } from "../domain/access.ts";
 import { DEFAULT_TREE_PREFERENCES } from "../domain/tree-preferences.ts";
 import { requestClientKey } from "./request-rate-limit.ts";
 import { createSharedRequestLimiter } from "./shared-request-rate-limit.ts";
@@ -176,6 +176,9 @@ export function archiveQueryHttp({
       access = await visibility.read();
     const memberCanRead = visitor?.approved === true;
     const scoped = isScopedUser(visitor);
+    const rootKey = branchRootKey(visitor?.branchRootIds);
+    const branchSuffix = rootKey ? ":" + createHash("sha256").update(rootKey).digest("base64url") : "";
+    const readerToken = `${visitor?.id || "guest"}:${visitor?.personId || ""}:${visitor?.treeAccess || "all"}${branchSuffix}`;
     // An unscoped export must not release people removed after its snapshot.
     const stableRevision =
       !!memberPreviewTarget(req) ||
@@ -202,6 +205,7 @@ export function archiveQueryHttp({
         current?.approved === visitor?.approved &&
         current?.personId === visitor?.personId &&
         current?.treeAccess === visitor?.treeAccess &&
+        branchRootKey(current?.branchRootIds) === rootKey &&
         current?.archiveOwner === visitor?.archiveOwner &&
         settings.publicTree === access.publicTree &&
         settings.publicAlbums === access.publicAlbums
@@ -424,7 +428,7 @@ export function archiveQueryHttp({
         catch { return json(res, 400, { error: "Некорректный фрагмент древа" }); }
         const meta = await archive.meta();
         const readPhotos = memberCanRead || access.publicAlbums;
-        const pageToken = `${meta.revision}:1:${Number(readPhotos)}:${visitor?.id || "guest"}:${visitor?.personId || ""}:${visitor?.treeAccess || "all"}`;
+        const pageToken = `${meta.revision}:1:${Number(readPhotos)}:${readerToken}`;
         if (url.searchParams.get("token") !== pageToken) return changed();
         const data = await fragments.read(request, visitor);
         if (!data) return json(res, 404, { error: "Человек не найден или недоступен" });
@@ -449,7 +453,7 @@ export function archiveQueryHttp({
         }
         const prepared = await archive.db.transaction(async () => {
           const meta = await archive.meta();
-          const pageToken = `${meta.revision}:${Number(readTree)}:${Number(readPhotos)}:${visitor?.id || "guest"}:${visitor?.personId || ""}:${visitor?.treeAccess || "all"}`;
+          const pageToken = `${meta.revision}:${Number(readTree)}:${Number(readPhotos)}:${readerToken}`;
           if (url.searchParams.get("token") !== pageToken) return null;
           const visible = isScopedUser(visitor) ? await scopedIds(visitor) : undefined;
           if (requested && visible && requested.some(id => !visible.has(id))) return { missing: true } as const;
@@ -481,7 +485,7 @@ export function archiveQueryHttp({
           readPhotos = memberCanRead || access.publicAlbums;
         const page = await archive.db.transaction(async () => {
           const meta = await archive.meta();
-          const pageToken = `${meta.revision}:${Number(readTree)}:${Number(readPhotos)}:${visitor?.id || "guest"}:${visitor?.personId || ""}:${visitor?.treeAccess || "all"}`;
+          const pageToken = `${meta.revision}:${Number(readTree)}:${Number(readPhotos)}:${readerToken}`;
           if (url.searchParams.get("token") !== pageToken) return null;
           const visible = isScopedUser(visitor)
             ? await scopedIds(visitor)
@@ -535,7 +539,7 @@ export function archiveQueryHttp({
             const meta = await archive.meta(),
               readTree = memberCanRead || access.publicTree,
               readPhotos = memberCanRead || access.publicAlbums;
-            const pageToken = `${meta.revision}:${Number(readTree)}:${Number(readPhotos)}:${visitor?.id || "guest"}:${visitor?.personId || ""}:${visitor?.treeAccess || "all"}`;
+            const pageToken = `${meta.revision}:${Number(readTree)}:${Number(readPhotos)}:${readerToken}`;
             if (url.searchParams.get("token") !== pageToken) return null;
             const visible = isScopedUser(visitor)
               ? await scopedIds(visitor)
@@ -583,7 +587,7 @@ export function archiveQueryHttp({
           );
         }
         const prepared = await snapshot(req, visitor, access);
-        const pageToken = `${prepared.revision}:${Number(prepared.readTree)}:${Number(prepared.readPhotos)}:${visitor?.id || "guest"}:${visitor?.personId || ""}:${visitor?.treeAccess || "all"}`;
+        const pageToken = `${prepared.revision}:${Number(prepared.readTree)}:${Number(prepared.readPhotos)}:${readerToken}`;
         if (url.searchParams.get("token") !== pageToken) return changed();
         return deliverArchiveJson(
           { insights: analyzeFamilyInsights(prepared.family), pageToken },
@@ -615,7 +619,7 @@ export function archiveQueryHttp({
         const readPhotos = memberCanRead || access.publicAlbums;
         const prepared = await archive.db.transaction(async () => {
           const meta = await archive.meta();
-          const pageToken = `${meta.revision}:1:${Number(readPhotos)}:${visitor?.id || "guest"}:${visitor?.personId || ""}:${visitor?.treeAccess || "all"}`;
+          const pageToken = `${meta.revision}:1:${Number(readPhotos)}:${readerToken}`;
           if (url.searchParams.get("token") !== pageToken) return null;
           const visible = isScopedUser(visitor)
             ? await scopedIds(visitor)
@@ -664,7 +668,7 @@ export function archiveQueryHttp({
           return json(res, 400, { error: "Некорректная страница" });
         const page = await archive.db.transaction(async () => {
           const meta = await archive.meta();
-          const pageToken = `${meta.revision}:${Number(readTree)}:${Number(readPhotos)}:${visitor?.id || "guest"}:${visitor?.personId || ""}:${visitor?.treeAccess || "all"}`;
+          const pageToken = `${meta.revision}:${Number(readTree)}:${Number(readPhotos)}:${readerToken}`;
           if (url.searchParams.get("token") !== pageToken) return null;
           const scoped = isScopedUser(visitor)
             ? await scopedIds(visitor)
@@ -777,7 +781,7 @@ export function archiveQueryHttp({
             totals: { people: meta.people, photos: meta.photos },
           };
         }
-        const pageToken = `${data.revision}:${Number(readTree)}:${Number(readPhotos)}:${visitor?.id || "guest"}:${visitor?.personId || ""}:${visitor?.treeAccess || "all"}`;
+        const pageToken = `${data.revision}:${Number(readTree)}:${Number(readPhotos)}:${readerToken}`;
         const canEdit = await auth.canEdit(req);
         return deliverArchiveJson(
           {

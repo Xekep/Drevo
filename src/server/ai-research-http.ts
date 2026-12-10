@@ -1,3 +1,4 @@
+import { storedBranchRootKey } from "./branch-root-ids.ts";
 import { createWebSearchService } from "./web-search.ts";
 import { dirname, join } from "node:path";
 import { finished } from "node:stream/promises";
@@ -28,7 +29,7 @@ import { isSameOriginRequest } from "./same-origin.ts";
 import { YandexResponseError } from "./yandex-responses.ts";
 import { yandexResponsesClient } from "./yandex-responses.ts";
 import { accountAiAccess } from "./account-ai-access.ts";
-import { aiProfileRole } from "../domain/access.ts";
+import { branchRootKey, aiProfileRole } from "../domain/access.ts";
 import {
   aiChatAccessScopeFromIds,
   aiChatAllowedScopesFromCurrent,
@@ -225,7 +226,7 @@ export function aiResearchHttp({
       const membership = await archive.db
         .prepare(
           "",
-          `SELECT role,approved,person_id,tree_access
+          `SELECT role,approved,person_id,tree_access,branch_root_ids
         FROM archive_memberships WHERE archive_id=? AND user_id=? FOR SHARE`,
         )
         .get(archive.db.archiveId || "", current.id);
@@ -233,6 +234,7 @@ export function aiResearchHttp({
         !membership?.approved ||
         membership.role !== current.role ||
         (membership.person_id || "") !== (current.personId || "") ||
+        storedBranchRootKey(membership.branch_root_ids) !== branchRootKey(current.branchRootIds) ||
         membership.tree_access !== (current.treeAccess || "all")
       )
         return null;
@@ -302,6 +304,7 @@ export function aiResearchHttp({
       latest.archiveOwner === current.archiveOwner &&
       (!expectedProfile || aiProfileRole(latest) === expectedProfile) &&
       latest.personId === current.personId &&
+      branchRootKey(latest.branchRootIds) === branchRootKey(current.branchRootIds) &&
       latest.treeAccess === current.treeAccess &&
       (await auth.canRead(req)) &&
       (await canReadChatScope(latest, expectedScope)) &&
@@ -420,8 +423,9 @@ export function aiResearchHttp({
           approved: boolean;
           person_id: string | null;
           tree_access: string;
+          branch_root_ids: string[];
         }>(
-          `SELECT role,approved,person_id,tree_access FROM archive_memberships
+          `SELECT role,approved,person_id,tree_access,branch_root_ids FROM archive_memberships
            WHERE archive_id=$1 AND user_id=$2 FOR SHARE NOWAIT`,
           [archive.db.archiveId, user.id],
         );
@@ -431,6 +435,7 @@ export function aiResearchHttp({
           !member.approved ||
           member.role !== user.role ||
           (member.person_id || "") !== (user.personId || "") ||
+          storedBranchRootKey(member.branch_root_ids) !== branchRootKey(user.branchRootIds) ||
           member.tree_access !== (user.treeAccess || "all")
         )
           return "access";
@@ -558,8 +563,9 @@ export function aiResearchHttp({
           approved: boolean;
           person_id: string | null;
           tree_access: string;
+          branch_root_ids: string[];
         }>(
-          `SELECT role,approved,person_id,tree_access FROM archive_memberships
+          `SELECT role,approved,person_id,tree_access,branch_root_ids FROM archive_memberships
             WHERE archive_id=$1 AND user_id=$2 FOR SHARE NOWAIT`,
           [archive.db.archiveId, user.id],
         );
@@ -569,6 +575,7 @@ export function aiResearchHttp({
           !member.approved ||
           member.role !== user.role ||
           (member.person_id || "") !== (user.personId || "") ||
+          storedBranchRootKey(member.branch_root_ids) !== branchRootKey(user.branchRootIds) ||
           member.tree_access !== (user.treeAccess || "all")
         )
           return "access";

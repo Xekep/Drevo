@@ -52,7 +52,8 @@ const fullFamily: Family = {
     person("child", "Пётр", ["parent"]),
     { ...person("own-person", "Отдельный"), createdBy: member.id },
     person("hidden", "Скрытый"),
-    person("union-partner", "Партнёр", ["hidden"]),
+    person("partner-parent", "Родитель партнёра"),
+    person("union-partner", "Партнёр", ["partner-parent"]),
   ],
   unions: [{ id: "partner-union", type: "partnership", participants: ["child", "union-partner"] }],
   photos: [
@@ -76,6 +77,51 @@ const fullFamily: Family = {
   links: [],
 };
 const family = projectFamilyForUser(fullFamily, member);
+
+test("владелец добавляет несколько ветвей участнику и отзывает одну", async ({ page }) => {
+  let roots: string[] = [];
+  const patches: string[][] = [];
+  const account = () => ({ ...member, branchRootIds: roots });
+  await page.route("**/api/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/api/family"))
+      return route.fulfill({ json: { family: fullFamily, user: owner, revision: 1, canEdit: true, readTree: true } });
+    if (path.endsWith("/api/session"))
+      return route.fulfill({ json: { user: owner, account: { id: owner.id, name: owner.name } } });
+    if (path.endsWith("/api/users"))
+      return route.fulfill({ json: { users: [account()], total: 1, next: null } });
+    if (path.endsWith(`/api/users/${encodeURIComponent(member.id)}`) && route.request().method() === "PATCH") {
+      const patch = route.request().postDataJSON();
+      if (JSON.stringify(patch.expectedBranchRootIds) !== JSON.stringify(roots))
+        return route.fulfill({ status: 409, json: { error: "Список ветвей изменился" } });
+      roots = patch.branchRootIds;
+      patches.push(roots);
+      return route.fulfill({ json: { user: account() } });
+    }
+    return route.fulfill({ json: { items: [] } });
+  });
+  await page.goto("/a/preview-archive/manage");
+  await page.getByRole("navigation", { name: "Разделы админки" })
+    .getByRole("link", { name: "Участники", exact: true }).click();
+  const row = page.getByRole("article", { name: `Участник: ${member.name}`, exact: true });
+  await row.getByText("Дополнительные ветви", { exact: true }).click();
+  const picker = row.getByRole("combobox", { name: "Добавить ветвь человека" });
+  await picker.fill("Отдельный");
+  await row.getByRole("option", { name: /Отдельный/ }).click();
+  await expect(row.getByRole("list", { name: "Выбранные ветви" })).toContainText("Отдельный");
+  await picker.fill("Скрытый");
+  await row.getByRole("option", { name: /Скрытый/ }).click();
+  await expect(row.getByRole("list", { name: "Выбранные ветви" })).toContainText("Скрытый");
+  await row.getByRole("button", { name: /Убрать ветвь: .*Отдельный/ }).click();
+  await expect(row.getByRole("list", { name: "Выбранные ветви" })).not.toContainText("Отдельный");
+  expect(patches).toEqual([["own-person"], ["own-person", "hidden"], ["hidden"]]);
+
+  roots = ["parent", "hidden"]; // Another management tab granted a branch in the meantime.
+  await row.getByRole("button", { name: /Убрать ветвь: .*Скрытый/ }).click();
+  await expect(row.getByRole("list", { name: "Выбранные ветви" })).toContainText("Иван");
+  await expect(row.getByRole("list", { name: "Выбранные ветви" })).toContainText("Скрытый");
+  expect(patches).toHaveLength(3);
+});
 const documentId = "11111111-1111-4111-8111-111111111111";
 const entry = {
   id: documentId,
@@ -276,7 +322,7 @@ test("member preview exposes view settings without writing either account or gue
   }
   await anchor.getByRole("button", { name: "Снять ограничения поколений", exact: true }).click();
   await expect(anchor).toHaveCount(0);
-  await expect(canvas).toHaveAttribute("data-layout-people", "4");
+  await expect(canvas).toHaveAttribute("data-layout-people", String(family.people.length));
   expect(await mountedViewport!.evaluate((element) => element.isConnected)).toBe(true);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("drevo:guest-tree-preferences:v1")!)))
     .toEqual({ reverseTimeline: true, colorScheme: "white" });
@@ -447,6 +493,7 @@ test("member preview keeps all archive sections and deep links in the member sco
         page.locator('.flow-person[data-person-id="own-person"]').first(),
       ).toBeVisible();
       await expect(page.locator('.flow-person[data-person-id="union-partner"]').first()).toBeVisible();
+      await expect(page.locator('.flow-person[data-person-id="partner-parent"]').first()).toBeVisible();
       await expect(
         page.locator('.flow-person[data-person-id="hidden"]'),
       ).toHaveCount(0);
@@ -683,7 +730,7 @@ test("participants have a separate preview action alongside deletion", async ({
     exact: true,
   });
   await expect(row.getByRole("combobox", { name: `Доступ к древу: ${member.name}` })
-    .locator('option[value="common_ancestors"]')).toHaveText("Кровные родственники");
+    .locator('option[value="common_ancestors"]')).toHaveText("Семейные ветви");
   await expect(
     row.getByRole("link", {
       name: `Посмотреть как участник: ${member.name}`,

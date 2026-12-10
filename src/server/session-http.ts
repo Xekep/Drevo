@@ -68,7 +68,7 @@ export function sessionHttp(
           return send(200, guest);
         await client.query("SELECT set_config('drevo.account_id',$1,true)", [session.accountId]);
         const membership = await client.query(
-          "SELECT role,approved,person_id,tree_access FROM archive_memberships WHERE archive_id=$1 AND user_id=$2 FOR SHARE NOWAIT",
+          "SELECT role,approved,person_id,tree_access,branch_root_ids FROM archive_memberships WHERE archive_id=$1 AND user_id=$2 FOR SHARE NOWAIT",
           [db.archiveId, session.accountId]);
         const tier = await client.query(
           "SELECT full_access FROM account_tiers WHERE account_id=$1 FOR SHARE NOWAIT",

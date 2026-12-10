@@ -12,7 +12,8 @@ export function portableSnapshotSchema(target: DatabaseSync) {
   const projections: Record<string, string> = {
     archive:
       "SELECT 1 AS id,title,description,demo::integer AS demo,revision FROM archives",
-    users: "SELECT * FROM runtime_users",
+    users: `SELECT u.*, m.branch_root_ids::text AS branch_root_ids FROM runtime_users u
+      JOIN archive_memberships m ON m.user_id=u.id AND m.archive_id=current_setting('drevo.archive_id',true)`,
     auth_sessions:
       "SELECT s.* FROM account_sessions s WHERE EXISTS (SELECT 1 FROM runtime_users u WHERE u.id=s.user_id)",
     access_settings: "SELECT * FROM runtime_access_settings",

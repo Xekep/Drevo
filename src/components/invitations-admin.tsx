@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { archiveFetch } from "../data/archive-fetch.ts";
 import "../styles/invitations-admin.css";
 import { PersonSearch } from "./person-search";
+import { familyBranchesLabel, familyBranchesDescription } from "./member-access-copy";
 import { fullName, type Person, type TreeAccess } from "../domain";
 
 type Invitation = {
@@ -141,9 +142,9 @@ export function InvitationsAdmin({ people }: { people: Person[] }) {
               }
             >
               <option value="all">Всё древо</option>
-              <option value="common_ancestors">Кровные родственники</option>
+              <option value="common_ancestors">{familyBranchesLabel}</option>
             </select>
-            <small>Кровные родственники и их супруги или партнёры.</small>
+            {treeAccess === "common_ancestors" && <small>{familyBranchesDescription}</small>}
           </label>
         )}
         <label>
@@ -221,7 +222,7 @@ export function InvitationsAdmin({ people }: { people: Person[] }) {
                 </small>
                 <small>
                   {item.treeAccess === "common_ancestors"
-                    ? "Кровные родственники и партнёры"
+                    ? familyBranchesLabel
                     : "Всё древо"}
                   {item.personId &&
                   people.some((person) => person.id === item.personId)

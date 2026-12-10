@@ -230,6 +230,37 @@ test("cached scoped tree stays hidden on busy validation, then retains its graph
   }
 });
 
+test("restored restricted tree closes after a branch is revoked with the same linked person", async ({ page }) => {
+  let roots = ["e2e-child", "e2e-memorial-person"];
+  const member = () => ({ id: "signed-in-relative", name: "Родственник",
+    role: "reader", treeRole: "reader", approved: true, archiveOwner: false,
+    treeAccess: "common_ancestors", personId: "e2e-spouse", branchRootIds: roots });
+  await page.route("**/api/family?projection=overview", async route => {
+    const upstream = await route.fetch();
+    await route.fulfill({ json: { ...await upstream.json(), user: member(), local: false, canEdit: false } });
+  });
+  await page.route("**/api/session", route => route.fulfill({
+    json: { user: member(), account: { id: member().id, name: member().name }, local: false },
+  }));
+  await page.goto("/tree");
+  const graph = page.locator(".react-flow__viewport");
+  await expect(graph).toBeVisible();
+  async function restore() {
+    await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === "/api/session"),
+      page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))),
+    ]);
+    await expect(page.locator(".restored-session-gate:modal")).toHaveCount(0);
+  }
+  roots = [...roots].reverse();
+  await restore();
+  await expect(graph).toBeVisible();
+  roots = roots.slice(1);
+  await restore();
+  await expect(page.getByText("Права просмотра архива изменились.", { exact: false })).toBeVisible();
+  await expect(graph).toHaveCount(0);
+});
+
 test("cached unscoped private tree closes after completed logout", async () => {
   const { browser, page } = await cachedPage();
   let loggedOut = false;

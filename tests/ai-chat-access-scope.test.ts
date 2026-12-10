@@ -144,6 +144,13 @@ test("thin visible IDs preserve chat history fingerprints and historical-role al
     (visible.photos || []).map((item) => item.id).reverse(),
   );
   assert.equal(fromIds, aiChatAccessScope(current, data));
+  const extraBranch = { ...current, branchRootIds: ["hidden"] };
+  const extendedScope = aiChatAccessScope(extraBranch, data);
+  assert.notEqual(extendedScope, fromIds);
+  assert.ok(!aiChatAllowedScopes(current, data).includes(extendedScope),
+    "removing a branch must hide AI chats prepared with that branch and its photos");
+  assert.equal(aiChatAccessScope({ ...current, branchRootIds: ["self"] }, data), fromIds,
+    "a redundant grant preserves historical chats with the same visible people and photos");
   assert.deepEqual(
     aiChatAllowedScopesFromCurrent(current, fromIds),
     aiChatAllowedScopes(current, data),

@@ -1,10 +1,16 @@
 import type { StoreDatabase } from "./store-database.ts";
 import type { ArchiveUser, Role, TreeAccess } from "../domain/access.ts";
-import { ROLE_NAMES, isArchiveOwner } from "../domain/access.ts";
+import { branchRootKey, ROLE_NAMES, isArchiveOwner } from "../domain/access.ts";
+import { checkedBranchRootIds, storedBranchRootIds, storedBranchRootKey } from "./branch-root-ids.ts";
 import { auditStore } from "./audit.ts";
 import { assertActiveAccountSession } from "./account-session-guard.ts";
 import { assertPlatformAdminInArchiveTransaction } from "./platform-access.ts";
 export class ForbiddenError extends Error {}
+export class BranchRootsChanged extends Error {}
+
+const memberSelect = `SELECT u.*, m.branch_root_ids, t.full_access FROM runtime_users u
+  JOIN archive_memberships m ON m.user_id=u.id AND m.archive_id=current_setting('drevo.archive_id',true)
+  LEFT JOIN account_tiers t ON t.account_id=u.id`;
 
 /** Recheck the HTTP authorization snapshot after acquiring the archive lock.
  * PostgreSQL requests may have waited behind an administrator revoking access.
@@ -28,7 +34,7 @@ export async function assertCurrentArchiveActor(
     const account = await db.prepare("",
       "SELECT id FROM accounts WHERE id=? FOR SHARE NOWAIT").get(actor.id);
     if (!account) throw new ForbiddenError("Аккаунт больше не доступен");
-    row = await db.prepare("", `SELECT role,approved,person_id,tree_access
+    row = await db.prepare("", `SELECT role,approved,person_id,tree_access,branch_root_ids
       FROM archive_memberships WHERE archive_id=current_setting('drevo.archive_id',true)
         AND user_id=? FOR SHARE NOWAIT`).get(actor.id);
     owner = await db.prepare("", `SELECT user_id FROM archive_owners
@@ -52,7 +58,8 @@ export async function assertCurrentArchiveActor(
     !!owner !== actor.archiveOwner ||
     (admin ? "admin" : researcher ? "researcher" : null) !== (actor.globalRole ?? null) ||
     (row.person_id || "") !== (actor.personId || "") ||
-    row.tree_access !== (actor.treeAccess || "all")
+    row.tree_access !== (actor.treeAccess || "all") ||
+    storedBranchRootKey(row.branch_root_ids) !== branchRootKey(actor.branchRootIds)
   )
     throw new ForbiddenError(
       "Права доступа изменились. Обновите страницу перед сохранением.",
@@ -65,6 +72,7 @@ type UserStoreOptions = {
 };
 
 export function archiveUserFromRow(row: Record<string, unknown>): ArchiveUser {
+  const roots = storedBranchRootIds(row.branch_root_ids);
   return {
     id: String(row.id),
     name: String(row.name),
@@ -80,6 +88,7 @@ export function archiveUserFromRow(row: Record<string, unknown>): ArchiveUser {
     approved: !!row.approved,
     personId: row.person_id ? String(row.person_id) : undefined,
     treeAccess: (row.tree_access || "all") as TreeAccess,
+    ...(roots.length ? { branchRootIds: roots } : {}),
     fullAccess:
       row.full_access === undefined || row.full_access === null
         ? undefined
@@ -124,7 +133,7 @@ export async function userStore(
     const row = await db
       .prepare(
         "SELECT * FROM users WHERE id=?",
-        "SELECT u.*, t.full_access FROM runtime_users u LEFT JOIN account_tiers t ON t.account_id=u.id WHERE u.id=?",
+        memberSelect + " WHERE u.id=?",
       )
       .get(id);
     return row ? archiveUserFromRow(row) : null;
@@ -272,8 +281,7 @@ export async function userStore(
   async function setIdentity(
     actor: ArchiveUser,
     id: string,
-    personId: string | null,
-    treeAccess: TreeAccess,
+    identity: { personId?: string | null; treeAccess?: TreeAccess; branchRootIds?: unknown; expectedBranchRootIds?: unknown },
     sessionTokenHash?: string,
   ) {
     return await db.transaction(async () => {
@@ -286,6 +294,23 @@ export async function userStore(
         );
       const target = await get(id);
       if (!target) throw new Error("Пользователь не найден");
+      const personId = identity.personId === undefined ? target.personId ?? null : identity.personId;
+      const treeAccess = identity.treeAccess === undefined ? target.treeAccess || "all" : identity.treeAccess;
+      const previousRoots = target.branchRootIds ?? [];
+      if (identity.expectedBranchRootIds !== undefined &&
+          branchRootKey(checkedBranchRootIds(identity.expectedBranchRootIds)) !== branchRootKey(previousRoots))
+        throw new BranchRootsChanged("Список дополнительных ветвей изменился. Обновите его перед сохранением.");
+      const roots = identity.branchRootIds === undefined ? previousRoots : checkedBranchRootIds(identity.branchRootIds);
+      if (identity.branchRootIds !== undefined && roots.length) {
+        if (treeAccess !== "common_ancestors")
+          throw new Error("Дополнительные ветви задаются при ограниченном доступе");
+        const encoded = JSON.stringify(roots);
+        const row = await db.prepare(
+          "SELECT count(*) AS n FROM people WHERE id IN (SELECT value FROM json_each(?))",
+          "SELECT count(*) AS n FROM people WHERE id IN (SELECT jsonb_array_elements_text(?::jsonb))",
+        ).get(encoded);
+        if (Number(row?.n) !== roots.length) throw new Error("Человек не найден в этом древе");
+      }
       if (typeof personId !== "string" && personId !== null)
         throw new Error("Некорректный человек");
       if (
@@ -310,21 +335,25 @@ export async function userStore(
         throw new Error("Этот человек уже связан с другим участником");
       if (!["all", "common_ancestors"].includes(treeAccess))
         throw new Error("Неизвестный режим доступа");
-      if (treeAccess === "common_ancestors" && !personId)
+      // The bound card may already have been deleted. Its existing restricted
+      // membership must still allow an owner to revoke individual branches.
+      if (treeAccess === "common_ancestors" && !personId &&
+          !(target.treeAccess === "common_ancestors" && !target.personId && identity.personId === undefined))
         throw new Error(
-          "Для доступа к кровным родственникам и их супругам сначала выберите человека",
+          "Для доступа к семейным ветвям выберите человека в этом древе",
         );
       if (isArchiveOwner(target) && treeAccess !== "all")
         throw new Error("Администратору нужен доступ ко всему древу");
       await db
         .prepare(
-          "UPDATE users SET person_id=?,tree_access=? WHERE id=?",
-          "UPDATE archive_memberships SET person_id=?,tree_access=? WHERE user_id=?",
+          "UPDATE users SET person_id=?,tree_access=?,branch_root_ids=? WHERE id=?",
+          "UPDATE archive_memberships SET person_id=?,tree_access=?,branch_root_ids=?::jsonb WHERE user_id=? AND archive_id=current_setting('drevo.archive_id',true)",
         )
-        .run(personId || null, treeAccess, id);
+        .run(personId || null, treeAccess, JSON.stringify(roots), id);
+      const rootsChanged = branchRootKey(previousRoots) !== branchRootKey(roots);
       if (
         target.personId !== (personId || undefined) ||
-        target.treeAccess !== treeAccess
+        target.treeAccess !== treeAccess || rootsChanged
       )
         await audit.record(
           {
@@ -344,6 +373,11 @@ export async function userStore(
                 before: target.treeAccess || "all",
                 after: treeAccess,
               },
+              ...(rootsChanged ? [{
+                field: "Дополнительные ветви",
+                before: previousRoots.join(", "),
+                after: roots.join(", "),
+              }] : []),
             ],
           },
           actor,
@@ -378,13 +412,13 @@ export async function userStore(
       ? await db
           .prepare(
             "SELECT * FROM users WHERE (created_at,id)<(?,?) ORDER BY created_at DESC,id DESC LIMIT ?",
-            "SELECT u.*, t.full_access FROM runtime_users u LEFT JOIN account_tiers t ON t.account_id=u.id WHERE (u.created_at,u.id)<(?,?) ORDER BY u.created_at DESC,u.id DESC LIMIT ?",
+            memberSelect + " WHERE (u.created_at,u.id)<(?,?) ORDER BY u.created_at DESC,u.id DESC LIMIT ?",
           )
           .all(after[0], after[1], limit + 1)
       : await db
           .prepare(
             "SELECT * FROM users ORDER BY created_at DESC,id DESC LIMIT ?",
-            "SELECT u.*, t.full_access FROM runtime_users u LEFT JOIN account_tiers t ON t.account_id=u.id ORDER BY u.created_at DESC,u.id DESC LIMIT ?",
+            memberSelect + " ORDER BY u.created_at DESC,u.id DESC LIMIT ?",
           )
           .all(limit + 1);
     const page = rows.slice(0, limit);
@@ -530,7 +564,7 @@ export async function userStore(
         await db
           .prepare(
             "SELECT * FROM users ORDER BY created_at,id",
-            "SELECT u.*, t.full_access FROM runtime_users u LEFT JOIN account_tiers t ON t.account_id=u.id ORDER BY u.created_at,u.id",
+            memberSelect + " ORDER BY u.created_at,u.id",
           )
           .all()
       ).map(archiveUserFromRow),

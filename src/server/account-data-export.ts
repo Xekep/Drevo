@@ -1,6 +1,7 @@
 import type { StoreDatabase } from "./store-database.ts";
 import { isScopedUser, visiblePersonIds } from "../domain/tree-access.ts";
-import type { ArchiveUser } from "../domain/access.ts";
+import { branchRootKey, type ArchiveUser } from "../domain/access.ts";
+import { storedBranchRootIds, storedBranchRootKey } from "./branch-root-ids.ts";
 import { readArchive } from "./database.ts";
 import { commentFilesFromJson } from "./discussion-attachments.ts";
 import type { CommentAttachmentFile } from "../shared/person-discussion.ts";
@@ -32,6 +33,7 @@ type AccessScope = {
   approved: boolean;
   role: string;
   treeAccess: string;
+  branchRoots: string;
   personId: string | null;
   revision: number;
   owned: boolean;
@@ -68,7 +70,7 @@ export async function accountMembershipsStillOverExportLimit(
   const result = await client.query(
     `SELECT count(*)::integer AS total,
       COALESCE(sum(octet_length(m.archive_id)+octet_length(a.title)
-        +octet_length(m.role)+octet_length(m.tree_access)
+        +octet_length(m.role)+octet_length(m.tree_access)+octet_length(m.branch_root_ids::text)
         +COALESCE(octet_length(m.person_id),0)+512),0) AS bytes
     FROM archive_memberships m JOIN archives a ON a.id=m.archive_id
     WHERE m.user_id=$1`,
@@ -91,6 +93,7 @@ function scopesStillVisible(
       row?.approved === scope.approved &&
       row.role === scope.role &&
       row.tree_access === scope.treeAccess &&
+      storedBranchRootKey(row.branch_root_ids) === scope.branchRoots &&
       (row.person_id == null ? null : String(row.person_id)) ===
         scope.personId &&
       Number(row.revision) === scope.revision &&
@@ -143,7 +146,7 @@ export function accountDataExport(db: StoreDatabase) {
                FROM account_identities WHERE account_id=?) AS identity_bytes,
             (SELECT count(*) FROM archive_memberships WHERE user_id=?) AS memberships,
             (SELECT COALESCE(sum(octet_length(m.archive_id)+octet_length(a.title)
-                +octet_length(m.role)+octet_length(m.tree_access)
+                +octet_length(m.role)+octet_length(m.tree_access)+octet_length(m.branch_root_ids::text)
                 +COALESCE(octet_length(m.person_id),0)+512),0)
                FROM archive_memberships m JOIN archives a ON a.id=m.archive_id
               WHERE m.user_id=?) AS membership_bytes`,
@@ -157,7 +160,7 @@ export function accountDataExport(db: StoreDatabase) {
                   "",
                   `SELECT count(*) AS memberships,
               COALESCE(sum(octet_length(m.archive_id)+octet_length(a.title)
-                +octet_length(m.role)+octet_length(m.tree_access)
+                +octet_length(m.role)+octet_length(m.tree_access)+octet_length(m.branch_root_ids::text)
                 +COALESCE(octet_length(m.person_id),0)+512),0) AS membership_bytes
               FROM archive_memberships m JOIN archives a ON a.id=m.archive_id
               WHERE m.user_id=?`,
@@ -198,7 +201,7 @@ export function accountDataExport(db: StoreDatabase) {
         const memberships = await db
           .prepare(
             "",
-            `SELECT m.archive_id,a.title,m.role,m.approved,m.tree_access,m.person_id,
+            `SELECT m.archive_id,a.title,m.role,m.approved,m.tree_access,m.branch_root_ids,m.person_id,
                     (o.user_id IS NOT NULL) AS owned
              FROM archive_memberships m
              JOIN archives a ON a.id=m.archive_id
@@ -253,11 +256,13 @@ export function accountDataExport(db: StoreDatabase) {
           // The download also includes title, role and preferences for an
           // unapproved membership. Recheck every represented archive, even
           // when it has no readable comments.
+          const branchRootIds = storedBranchRootIds(membership.branch_root_ids);
           const accessScope: AccessScope = {
             archiveId: String(membership.archive_id),
             approved: membership.approved === true,
             role: String(membership.role),
             treeAccess: String(membership.tree_access),
+            branchRoots: branchRootKey(branchRootIds),
             personId:
               membership.person_id == null
                 ? null
@@ -299,6 +304,7 @@ export function accountDataExport(db: StoreDatabase) {
               treeAccess: String(
                 membership.tree_access,
               ) as ArchiveUser["treeAccess"],
+              branchRootIds,
               ...(membership.person_id
                 ? { personId: String(membership.person_id) }
                 : {}),
@@ -610,7 +616,7 @@ export function accountDataExport(db: StoreDatabase) {
         const rows = await db
           .prepare(
             "",
-            `SELECT m.archive_id,m.role,m.tree_access,
+            `SELECT m.archive_id,m.role,m.tree_access,m.branch_root_ids,
           m.person_id,m.approved,a.revision,
           EXISTS(SELECT 1 FROM archive_owners o WHERE o.archive_id=m.archive_id
             AND o.user_id=m.user_id) AS owned FROM archive_memberships m
@@ -691,7 +697,7 @@ export function accountDataExport(db: StoreDatabase) {
                 [archiveId],
               );
               const membership = await client.query(
-                `SELECT m.archive_id,m.role,m.tree_access,m.person_id,m.approved,a.revision
+                `SELECT m.archive_id,m.role,m.tree_access,m.branch_root_ids,m.person_id,m.approved,a.revision
                  FROM archive_memberships m JOIN archives a ON a.id=m.archive_id
                  WHERE m.user_id=$1 AND m.archive_id=$2
                  FOR SHARE OF m,a NOWAIT`,

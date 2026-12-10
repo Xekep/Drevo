@@ -14,6 +14,7 @@ type SessionArchiveRow = {
   approved: boolean;
   person_id: string | null;
   tree_access: TreeAccess;
+  branch_root_ids?: string[] | string;
   tree_role: TreeRole;
   global_role: GlobalRole;
   archive_owner: boolean;
@@ -36,7 +37,7 @@ export async function postgresSessionArchives(
     `SELECT ar.id AS archive_id,ar.title,
             (o.user_id IS NOT NULL) AS owned,
             a.id,a.name,a.created_at,a.last_visit_at,
-            m.role,m.role AS tree_role,m.approved,m.person_id,m.tree_access,
+            m.role,m.role AS tree_role,m.approved,m.person_id,m.tree_access,m.branch_root_ids,
             CASE WHEN pa.account_id IS NOT NULL THEN 'admin'
                  WHEN pr.account_id IS NOT NULL THEN 'researcher'
                  ELSE NULL END AS global_role,

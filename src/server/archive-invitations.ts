@@ -89,7 +89,7 @@ export function archiveInvitations(db: StoreDatabase) {
       if ((personId !== null && (typeof personId !== "string" || !personId || personId.length > 200)) ||
           (treeAccess !== "all" && treeAccess !== "common_ancestors") ||
           (treeAccess === "common_ancestors" && !personId))
-        throw new InvalidInvitationError("Для доступа к кровным родственникам выберите человека в этом древе.");
+        throw new InvalidInvitationError("Для доступа к семейным ветвям выберите человека в этом древе.");
       const now = new Date();
       const expiresAt = new Date(
         now.getTime() + Number(durationHours) * 3600000,
@@ -293,7 +293,9 @@ export function accountInvitations(db: StoreDatabase) {
                person_id=CASE WHEN archive_memberships.approved
                  THEN archive_memberships.person_id ELSE COALESCE(archive_memberships.person_id,EXCLUDED.person_id) END,
                tree_access=CASE WHEN archive_memberships.approved
-                 THEN archive_memberships.tree_access ELSE EXCLUDED.tree_access END`,
+                 THEN archive_memberships.tree_access ELSE EXCLUDED.tree_access END,
+               branch_root_ids=CASE WHEN archive_memberships.approved
+                 THEN archive_memberships.branch_root_ids ELSE EXCLUDED.branch_root_ids END`,
               [archiveId, accountId, invite.role, invite.person_id, invite.tree_access],
             );
             await client.query(

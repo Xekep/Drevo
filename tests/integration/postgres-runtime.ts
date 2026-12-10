@@ -5544,6 +5544,24 @@ try {
     .filter((item: { text: string }) => item.text.startsWith("account-export-probe:"))
     .map((item: { text: string }) => item.text), ["account-export-probe:visible"],
   "a scoped member cannot export their old comment in a now-hidden branch");
+  await client.query(
+    "UPDATE archive_memberships SET branch_root_ids=$1 WHERE archive_id='runtime-test' AND user_id='reader'",
+    [JSON.stringify(["account-export-hidden"])],
+  );
+  const branchExport = accountDataExport(app.archive.db);
+  const branchSnapshot = await branchExport.read("reader");
+  assert.ok(branchSnapshot?.download.archives[0].ownComments?.some(
+    (comment) => comment.text === "account-export-probe:hidden",
+  ), "an explicit branch grant makes its comments available in account export");
+  await client.query(
+    "UPDATE archive_memberships SET branch_root_ids='[]' WHERE archive_id='runtime-test' AND user_id='reader'",
+  );
+  assert.ok(branchSnapshot);
+  assert.equal(await branchExport.canDeliver("reader", branchSnapshot.accessScopes), false);
+  assert.equal(await branchExport.deliverWithCurrentSession(
+    "reader", sessionTokenHash(token), branchSnapshot.accessScopes,
+    async () => assert.fail("the removed branch must not be handed off"),
+  ), "access-changed");
   const currentReader = await (await userStore(app.archive.db)).get("reader");
   assert.ok(currentReader);
   await client.query("UPDATE ai_chats SET access_scope=$1 WHERE id=$2", [

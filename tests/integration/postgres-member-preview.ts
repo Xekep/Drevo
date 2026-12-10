@@ -214,6 +214,16 @@ export async function verifyMemberPreview(
       assert.ok(scopedIds.includes(ownPerson.id), "target-authored branch stays visible");
       assert.ok(scopedIds.includes(partnerPerson.id), "recorded blood-relative partner stays visible without spouses duplication");
       assert.ok(!scopedIds.includes(hiddenPerson.id), "owner-only branch stays hidden");
+      await client.query("UPDATE archive_memberships SET branch_root_ids=$3::jsonb WHERE archive_id=$1 AND user_id=$2",
+        [archiveId, targetId, JSON.stringify([hiddenPerson.id])]);
+      const extraOverview = await fetch(`${prefix}/api/family?projection=overview`, { headers: approvedHeaders });
+      assert.equal(extraOverview.status, 200);
+      assert.ok((await extraOverview.json()).family.people.some((p: Person) => p.id === hiddenPerson.id));
+      await client.query("UPDATE archive_memberships SET branch_root_ids='[]' WHERE archive_id=$1 AND user_id=$2",
+        [archiveId, targetId]);
+      const revokedOverview = await fetch(`${prefix}/api/family?projection=overview`, { headers: approvedHeaders });
+      assert.equal(revokedOverview.status, 200);
+      assert.ok(!(await revokedOverview.json()).family.people.some((p: Person) => p.id === hiddenPerson.id));
       assert.equal((await fetch(`${prefix}${hiddenPhotoUrl}`,
         { headers: approvedHeaders })).status, 401);
       assert.equal((await fetch(`${prefix}/api/people/${personId}/discussion`,

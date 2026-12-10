@@ -1,7 +1,8 @@
+import { storedBranchRootKey } from "./branch-root-ids.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { createAuth } from "./auth.ts";
 import { isScopedUser, visiblePersonIds } from "../domain/tree-access.ts";
-import { canEditArchive, isArchiveOwner } from "../domain/access.ts";
+import { branchRootKey, canEditArchive, isArchiveOwner, type ArchiveUser } from "../domain/access.ts";
 import type { openArchive } from "./database.ts";
 import { isSameOriginRequest } from "./same-origin.ts";
 import { isInfrastructureError } from "./infrastructure-error.ts";
@@ -183,11 +184,12 @@ export function faceDescriptorsHttp({
   // A single photo is matched sequentially, so this budget still covers
   // unusually large group photos without letting one account monopolize CPU.
   const matchLimiter = createSharedRequestLimiter(archive.db, "face-match", { windowMs: 60_000, limit: 120 });
-  const currentWriter = async (req: IncomingMessage, original: { id: string; role: string; personId?: string; treeAccess?: string }) => {
+  const currentWriter = async (req: IncomingMessage, original: ArchiveUser) => {
     const latest = await auth.currentUser(req);
     if (!latest?.approved || latest.id !== original.id ||
         latest.role !== original.role ||
         latest.personId !== original.personId ||
+        branchRootKey(latest.branchRootIds) !== branchRootKey(original.branchRootIds) ||
         latest.treeAccess !== original.treeAccess ||
         !(await auth.canEdit(req))) return null;
     if (archive.db.kind === "postgres" && !auth.local) {
@@ -198,11 +200,12 @@ export function faceDescriptorsHttp({
         .get(session.tokenHash);
       if (lockedSession?.user_id !== latest.id ||
           Number(lockedSession.expires_at) <= Date.now()) return null;
-      const membership = await archive.db.prepare("", `SELECT role,approved,person_id,tree_access
+      const membership = await archive.db.prepare("", `SELECT role,approved,person_id,tree_access,branch_root_ids
         FROM archive_memberships WHERE archive_id=? AND user_id=? FOR SHARE`)
         .get(archive.db.archiveId || "", latest.id);
       if (!membership?.approved || membership.role !== latest.role ||
           (membership.person_id || "") !== (latest.personId || "") ||
+          storedBranchRootKey(membership.branch_root_ids) !== branchRootKey(latest.branchRootIds) ||
           membership.tree_access !== (latest.treeAccess || "all")) return null;
     }
     if (!(await accountAiAccess(archive.db, latest.id, auth.local, true)))
@@ -279,6 +282,7 @@ export function faceDescriptorsHttp({
             const latest = await auth.currentUser(req);
             if (!latest || latest.id !== actor.id || !canEditArchive(latest) ||
                 latest.role !== actor.role || latest.personId !== actor.personId ||
+                branchRootKey(latest.branchRootIds) !== branchRootKey(actor.branchRootIds) ||
                 latest.treeAccess !== actor.treeAccess ||
                 isArchiveOwner(latest) !== isArchiveOwner(actor)) return "access";
           }

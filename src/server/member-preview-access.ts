@@ -1,6 +1,7 @@
 import type { IncomingMessage } from "node:http";
 import type pg from "pg";
-import type { ArchiveUser } from "../domain/access.ts";
+import { branchRootKey, type ArchiveUser } from "../domain/access.ts";
+import { storedBranchRootKey } from "./branch-root-ids.ts";
 import type { StoreDatabase } from "./store-database.ts";
 
 // A request tag selects a read subject. It never replaces the owner's cookie
@@ -24,6 +25,7 @@ export function samePreviewMember(
     current.approved === selectedMember.approved &&
     (current.personId || "") === (selectedMember.personId || "") &&
     (current.treeAccess || "all") === (selectedMember.treeAccess || "all") &&
+    branchRootKey(current.branchRootIds) === branchRootKey(selectedMember.branchRootIds) &&
     !!current.archiveOwner === !!selectedMember.archiveOwner;
 }
 
@@ -54,15 +56,16 @@ export async function assertMemberPreviewDelivery(
      FOR SHARE NOWAIT`, [archiveId, owner.accountId]);
   if (!ownerGrant.rowCount || ownerMember.rows[0]?.approved !== true) return null;
   const membership = await client.query<{
-    role: string; approved: boolean; person_id: string | null; tree_access: string;
+    role: string; approved: boolean; person_id: string | null; tree_access: string; branch_root_ids: unknown;
   }>(
-    `SELECT role,approved,person_id,tree_access FROM archive_memberships
+    `SELECT role,approved,person_id,tree_access,branch_root_ids FROM archive_memberships
      WHERE archive_id=$1 AND user_id=$2 FOR SHARE NOWAIT`,
     [archiveId, target.id]);
   const current = membership.rows[0];
   if (!current || current.role !== target.role ||
       current.approved !== target.approved ||
       (current.person_id || "") !== (target.personId || "") ||
+      storedBranchRootKey(current.branch_root_ids) !== branchRootKey(target.branchRootIds) ||
       (current.tree_access || "all") !== (target.treeAccess || "all")) return null;
   const targetOwner = await client.query(
     `SELECT 1 FROM archive_owners WHERE archive_id=$1 AND user_id=$2 FOR SHARE NOWAIT`,
@@ -89,12 +92,13 @@ export async function assertMemberPreviewStoreDelivery(
     WHERE archive_id=? AND user_id=? FOR SHARE NOWAIT`)
     .get(db.archiveId, owner.accountId);
   if (!grant || ownerMember?.approved !== true) return null;
-  const member = await db.prepare("", `SELECT role,approved,person_id,tree_access
+  const member = await db.prepare("", `SELECT role,approved,person_id,tree_access,branch_root_ids
     FROM archive_memberships WHERE archive_id=? AND user_id=? FOR SHARE NOWAIT`)
     .get(db.archiveId, target.id);
   if (!member || member.role !== target.role ||
       member.approved !== target.approved ||
       (member.person_id || "") !== (target.personId || "") ||
+      storedBranchRootKey(member.branch_root_ids) !== branchRootKey(target.branchRootIds) ||
       (member.tree_access || "all") !== (target.treeAccess || "all")) return null;
   const ownerRow = await db.prepare("", `SELECT 1 FROM archive_owners
     WHERE archive_id=? AND user_id=? FOR SHARE NOWAIT`)

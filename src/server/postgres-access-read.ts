@@ -1,5 +1,6 @@
 import type pg from "pg";
 import type { ArchiveUser, Role, TreeAccess, GlobalRole, TreeRole } from "../domain/access.ts";
+import { storedBranchRootIds } from "./branch-root-ids.ts";
 
 type UserRow = {
   id: string;
@@ -10,12 +11,14 @@ type UserRow = {
   approved: boolean;
   person_id: string | null;
   tree_access: TreeAccess;
+  branch_root_ids?: string[] | string;
   tree_role?: TreeRole;
   global_role?: GlobalRole;
   archive_owner?: boolean;
 };
 
 export function postgresUser(row: UserRow): ArchiveUser {
+  const roots = storedBranchRootIds(row.branch_root_ids);
   return {
     id: row.id,
     name: row.name,
@@ -28,13 +31,14 @@ export function postgresUser(row: UserRow): ArchiveUser {
     approved: row.approved,
     ...(row.person_id ? { personId: row.person_id } : {}),
     treeAccess: row.tree_access,
+    ...(roots.length ? { branchRootIds: roots } : {}),
   };
 }
 
 /** Every identity read is scoped to an archive membership. Not wired into HTTP yet. */
 export function postgresAccessReader(client: pg.Client, archiveId: string) {
   const selectUser = `SELECT a.id,a.name,a.created_at,a.last_visit_at,
-                            m.role AS tree_role,m.role,m.approved,m.person_id,m.tree_access,
+                            m.role AS tree_role,m.role,m.approved,m.person_id,m.tree_access,m.branch_root_ids,
                             (o.user_id IS NOT NULL) AS archive_owner,
                             CASE WHEN pa.account_id IS NOT NULL THEN 'admin'
                                  WHEN pr.account_id IS NOT NULL THEN 'researcher'

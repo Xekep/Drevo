@@ -1550,6 +1550,26 @@ export function initializeArchiveSchema(db: DatabaseSync) {
     }
   }
   initializeSqliteAiChatCursors(db);
+  const branchRootsExtension = "2026-12-member-branch-roots";
+  if (!db.prepare("SELECT 1 FROM migrations WHERE id=?").get(branchRootsExtension)) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.exec(`
+        ALTER TABLE users ADD COLUMN branch_root_ids TEXT NOT NULL DEFAULT '[]'
+          CHECK(json_valid(branch_root_ids) AND json_type(branch_root_ids)='array' AND json_array_length(branch_root_ids)<=100);
+        CREATE TRIGGER revoke_deleted_branch_root AFTER DELETE ON people BEGIN
+          UPDATE users SET branch_root_ids=(
+            SELECT json_group_array(value) FROM json_each(users.branch_root_ids) WHERE value<>OLD.id
+          ) WHERE EXISTS (SELECT 1 FROM json_each(users.branch_root_ids) WHERE value=OLD.id);
+        END;
+      `);
+      db.prepare("INSERT INTO migrations(id) VALUES(?)").run(branchRootsExtension);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
   db.exec(personalResearchSchema);
   db.exec(`CREATE TRIGGER IF NOT EXISTS remove_personal_research_after_user
     AFTER DELETE ON users BEGIN

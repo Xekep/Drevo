@@ -161,10 +161,17 @@ export async function verifyInvitationScopeAndMembershipRemoval(
       InvalidInvitationError,
     );
     // A broader bearer does not widen an already approved membership.
+    await users.setIdentity(owner, ids[0], { branchRootIds: [people[2]] });
     const broader = await create(null, "all");
     await accept(broader);
     assert.equal((await users.get(ids[0]))!.treeAccess, "common_ancestors");
     assert.equal((await users.get(ids[0]))!.personId, people[0]);
+    assert.deepEqual((await users.get(ids[0]))!.branchRootIds, [people[2]]);
+    // An invitation that re-establishes a revoked grant issues its own scope.
+    await users.setApproved(owner, ids[0], false);
+    const restored = await create(null, "all");
+    await accept(restored);
+    assert.deepEqual((await users.get(ids[0]))!.branchRootIds ?? [], []);
     const concurrentA = await create(people[1], "common_ancestors");
     const concurrentB = await create(people[1], "common_ancestors");
     const claims = await Promise.allSettled([

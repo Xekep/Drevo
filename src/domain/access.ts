@@ -1,7 +1,7 @@
 export type Role = "admin" | "researcher" | "relative" | "reader";
 export type TreeRole = "relative" | "reader";
 export type GlobalRole = "admin" | "researcher" | null;
-/** Persisted key for blood relatives, their direct co-parents and partners. */
+/** The restricted family scope; explicit branch grants belong to one membership. */
 export type TreeAccess = "all" | "common_ancestors";
 export type ArchiveUser = {
   id: string;
@@ -16,11 +16,15 @@ export type ArchiveUser = {
   approved?: boolean;
   personId?: string;
   treeAccess?: TreeAccess;
+  branchRootIds?: string[];
   platformAdmin?: boolean;
   fullAccess?: boolean;
   /** Effective AI access for the current archive; both viewer and owner tiers are required. */
   aiAvailable?: boolean;
 };
+export function branchRootKey(ids?: readonly string[] | null) {
+  return ids?.length ? JSON.stringify([...new Set(ids)].sort()) : "";
+}
 export const ROLE_NAMES: Record<Role, string> = {
   admin: "Администратор",
   researcher: "Исследователь",

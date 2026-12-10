@@ -3,6 +3,7 @@ import { isArchiveOwner } from "./access.ts";
 import type { Family } from "./types.ts";
 import {
   bloodRelativesWithPartners,
+  commonAncestorNetwork,
   familyNeighbors,
 } from "./family-neighborhood.ts";
 
@@ -16,9 +17,22 @@ export function isScopedUser(user: ArchiveUser | null): user is ArchiveUser {
 export function visiblePersonIds(family: Family, user: ArchiveUser) {
   if (!isScopedUser(user))
     return new Set(family.people.map((person) => person.id));
-  const ids = user.personId
-    ? bloodRelativesWithPartners(familyNeighbors(family), user.personId, family.unions)
-    : new Set<string>();
+  const index = familyNeighbors(family);
+  const roots = user.branchRootIds || [];
+  const ids = bloodRelativesWithPartners(index,
+    user.personId ? [user.personId, ...roots] : roots, family.unions);
+  const self = user.personId && index.people.get(user.personId);
+  if (self) {
+    const partners = new Set(self.spouses);
+    for (const person of family.people)
+      if (person.spouses.includes(self.id)) partners.add(person.id);
+    for (const { participants: [a, b] } of family.unions || []) {
+      if (a === self.id) partners.add(b);
+      if (b === self.id) partners.add(a);
+    }
+    // Direct partners, including former ones, open their blood family only.
+    for (const id of commonAncestorNetwork(index, [...partners])) ids.add(id);
+  }
   for (const person of family.people)
     if (person.createdBy === user.id) ids.add(person.id);
   return ids;

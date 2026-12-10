@@ -1,4 +1,5 @@
 import { Component, lazy, Suspense, type ReactNode } from "react";
+import { branchRootKey } from "../domain/access.ts";
 import type { ArchiveUser, Family, Person } from "../domain";
 import type { ArchiveView } from "../domain/archive-routes";
 import { ArchiveLoading } from "./archive-loading";
@@ -137,7 +138,7 @@ export function ArchiveSection(props: Props) {
   if (props.view === "list")
     content = (
       <PeopleCatalog
-        key={`${props.user?.id}:${props.user?.role}:${props.user?.treeAccess}:${props.user?.personId}:${props.user?.approved}`}
+        key={`${props.user?.id}:${props.user?.role}:${props.user?.treeAccess}:${props.user?.personId}:${branchRootKey(props.user?.branchRootIds)}:${props.user?.approved}`}
         people={props.people}
         query={props.query}
         onSelect={props.onPerson}

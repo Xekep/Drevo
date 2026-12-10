@@ -1,3 +1,4 @@
+import { storedBranchRootKey } from "./branch-root-ids.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { open as openFile, type FileHandle } from "node:fs/promises";
 import { finished, pipeline } from "node:stream/promises";
@@ -12,7 +13,7 @@ import type { settingsStore } from "./settings.ts";
 import type { openArchive } from "./database.ts";
 import { ownsPendingMedia } from "./media-access.ts";
 import { mediaReferenceAccess } from "./media-reference-access.ts";
-import type { ArchiveUser } from "../domain/access.ts";
+import { branchRootKey, type ArchiveUser } from "../domain/access.ts";
 import type { pdfDocumentPages } from "./document-pdf.ts";
 import {
   assertMemberPreviewDelivery,
@@ -203,8 +204,9 @@ export function mediaHttp({
               approved: boolean;
               person_id: string | null;
               tree_access: string;
+              branch_root_ids: string[];
             }>(
-              `SELECT role,approved,person_id,tree_access FROM archive_memberships
+              `SELECT role,approved,person_id,tree_access,branch_root_ids FROM archive_memberships
                 WHERE archive_id=$1 AND user_id=$2 FOR SHARE NOWAIT`,
               [archive.db.archiveId, actor.id],
             );
@@ -213,6 +215,7 @@ export function mediaHttp({
               !current?.approved ||
               current.role !== actor.role ||
               (current.person_id || "") !== (actor.personId || "") ||
+              storedBranchRootKey(current.branch_root_ids) !== branchRootKey(actor.branchRootIds) ||
               current.tree_access !== (actor.treeAccess || "all")
             )
               return false;

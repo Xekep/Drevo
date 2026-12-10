@@ -23,8 +23,10 @@ import {
 import { provisionPrivateArchiveInTransaction } from "../../src/server/postgres-private-archive.ts";
 import { readPostgresArchiveInTransaction } from "../../src/server/postgres-archive-read.ts";
 import type { ArchiveUser, Role, TreeAccess } from "../../src/domain/access.ts";
+import { storedBranchRootIds } from "../../src/server/branch-root-ids.ts";
 
 function sourceUser(row: Record<string, unknown>): ArchiveUser {
+  const roots = storedBranchRootIds(row.branch_root_ids);
   return {
     id: String(row.id),
     name: String(row.name),
@@ -34,6 +36,7 @@ function sourceUser(row: Record<string, unknown>): ArchiveUser {
     approved: !!row.approved,
     ...(row.person_id ? { personId: String(row.person_id) } : {}),
     treeAccess: (row.tree_access || "all") as TreeAccess,
+    ...(roots.length ? { branchRootIds: roots } : {}),
   };
 }
 
