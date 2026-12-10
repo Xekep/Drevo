@@ -60,12 +60,19 @@ export function repairAdditionalRoutes(
   for (let pass = 0; pass < 2; pass++) {
     if (pass === 1) searchBudget.remaining += refinementSearch;
     const before = current;
+    const startingRoutes = new Map(current.routes);
+    // On refinement, spend the reserved search on the most winding affected path
+    // first and try keeping its departure port before rerouting both ends.
     const ranked = candidates.filter(link => quality.groups.has(`extra:${routeKey(link)}`))
-      .sort((a, b) => quality.groups.get(`extra:${routeKey(b)}`)! - quality.groups.get(`extra:${routeKey(a)}`)! ||
+      .sort((a, b) => (pass === 1 ? (startingRoutes.get(routeKey(b))?.points.length || 0) -
+        (startingRoutes.get(routeKey(a))?.points.length || 0) : 0) ||
+        quality.groups.get(`extra:${routeKey(b)}`)! - quality.groups.get(`extra:${routeKey(a)}`)! ||
         routeKey(a).localeCompare(routeKey(b)));
     for (const link of ranked) {
       const key = routeKey(link);
-      for (const sourceHandle of handles) for (const targetHandle of handles) {
+      const preferred = startingRoutes.get(key)?.sourceHandle;
+      const sourceHandles = pass === 1 && preferred ? [preferred, ...handles.filter(h => h !== preferred)] : handles;
+      for (const sourceHandle of sourceHandles) for (const targetHandle of handles) {
         const existing = current.routes.find(([id]) => id === key)?.[1];
         if (!existing || (existing.sourceHandle === sourceHandle && existing.targetHandle === targetHandle)) continue;
         if (attempts++ >= limit) return best;
@@ -77,12 +84,15 @@ export function repairAdditionalRoutes(
             p.y < extent.top || p.y > extent.bottom) || hits(proposed[1]) > hits(existing)) continue;
         const candidate = { ...current, routes: current.routes.map(route => route[0] === key ? proposed : route) };
         const next = score(candidate);
+        // A simpler arrival can separate two coincident ports with a short detour.
+        const detour = next.length > quality.length && next.bends < quality.bends && next.contacts < quality.contacts
+          ? Math.min(routingQuality([{ group: key, route: existing }]).length * 0.02, size.width / 4) : 0;
         // Equal conflicts may still hide a needlessly long or winding path.
         // Accept these steps only when neither length nor bends gets worse.
         if (next.crossings > quality.crossings || next.contacts > quality.contacts ||
             next.length > maxLength || next.bends > initial.bends + 8 ||
             !(next.crossings < quality.crossings ||
-              (next.contacts < quality.contacts && next.length <= quality.length) ||
+              (next.contacts < quality.contacts && next.length <= quality.length + detour) ||
               (next.crossings === quality.crossings && next.contacts === quality.contacts &&
                 next.length <= quality.length && next.bends <= quality.bends &&
                 (next.length < quality.length || next.bends < quality.bends)))) continue;
