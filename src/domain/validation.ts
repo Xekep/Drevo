@@ -1,10 +1,19 @@
-import { EXTRA_LINK_TYPES, type Family, type PersonEvent, type Source } from "./types.ts";
+import { EXTRA_LINK_TYPES, type Family, type PersonEvent, type PlaceLocation, type Source } from "./types.ts";
 import { isClaimConfidence } from "./claim-confidence.ts";
 import { validDate, dateBound, safeUrl } from "./dates.ts";
 import { validCalendarPair, validByzantinePair } from "./calendar-dates.ts";
 import { claimableEventDate, validateEvents } from "./person-events.ts";
 import { validateUnions } from "./family-unions.ts";
 import { validSourceRepository } from "./source-repository.ts";
+
+function validatePlaceLocation(location: PlaceLocation | undefined) {
+  if (location === undefined) return;
+  if (!location || typeof location.place !== "string" || !location.place.trim() || location.place.length > 1000 ||
+      !Number.isFinite(location.lat) || Math.abs(location.lat) > 90 ||
+      !Number.isFinite(location.lon) || Math.abs(location.lon) > 180 ||
+      (location.label !== undefined && (typeof location.label !== "string" || location.label.length > 1000)))
+    throw new Error("Проверьте координаты места");
+}
 
 export function validPersonSource(s: Source): boolean {
   return !!s &&
@@ -136,25 +145,8 @@ export function validateFamily(value: unknown): Family {
       !Array.isArray(p.sources)
     )
       throw new Error("Некорректная карточка человека");
-    for (const key of ["birthLocation", "deathLocation"] as const) {
-      const location = p[key];
-      if (
-        location !== undefined &&
-        (!location ||
-          typeof location !== "object" ||
-          typeof location.place !== "string" ||
-          !location.place.trim() ||
-          location.place.length > 1000 ||
-          !Number.isFinite(location.lat) ||
-          !Number.isFinite(location.lon) ||
-          Math.abs(location.lat) > 90 ||
-          Math.abs(location.lon) > 180 ||
-          (location.label !== undefined &&
-            (typeof location.label !== "string" ||
-              location.label.length > 1000)))
-      )
-        throw new Error("Проверьте координаты места");
-    }
+    validatePlaceLocation(p.birthLocation);
+    validatePlaceLocation(p.deathLocation);
     for (const key of [
       "deathPlace",
       "maidenName",
@@ -398,6 +390,7 @@ export function validateFamily(value: unknown): Family {
       (photo.description !== undefined && typeof photo.description !== "string")
     )
       throw new Error("Некорректная фотография");
+    validatePlaceLocation(photo.location);
     photoIds.add(photo.id);
     const tags = new Set<string>();
     for (const tag of photo.tags) {

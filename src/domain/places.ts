@@ -130,6 +130,8 @@ export function familyPlaces(
     if (!name) continue;
     const key = placeKey(name),
       group = places.get(key) || { key, name, events: [], photos: [] };
+    if (photo.location && placeKey(photo.location.place) === key)
+      group.location ||= photo.location;
     group.photos.push(photo);
     places.set(key, group);
   }

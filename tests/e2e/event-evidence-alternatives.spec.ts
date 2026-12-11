@@ -38,7 +38,7 @@ test("разные даты события остаются рядом с отд
   const event = page.locator(".life-event-editor").last();
   await event.locator(":scope > summary").click();
   await event.getByLabel("Дата", { exact: true }).fill("1901");
-  await event.getByLabel("Место", { exact: true }).fill("Москва");
+  await event.getByLabel("Место проживания", { exact: true }).fill("Москва");
   const alternatives = event.locator(".event-alternatives");
   await alternatives.locator(":scope > summary").click();
   await expect(alternatives.getByRole("button", { name: "Добавить другую дату" })).toHaveCount(0);

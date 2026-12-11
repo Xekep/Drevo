@@ -310,7 +310,8 @@ export default function PlacesMap({
     [places, results],
   );
   const current = places.find((p) => p.key === selected),
-    editable = canEdit && current?.events.some((e) => owns(user, e.person)),
+    editable = canEdit && current && (current.events.some((e) => owns(user, e.person)) ||
+      current.photos.some((photo) => owns(user, photo))),
     activeSearchNotice =
       searchNotice ?? (current ? results[current.key]?.notice : "");
   function select(id: string) {
@@ -403,6 +404,10 @@ export default function PlacesMap({
     try {
       const next = {
         ...family,
+        photos: family.photos?.map((photo) =>
+          photo.place && placeKey(photo.place) === current.key && owns(user, photo)
+            ? { ...photo, location: { place: photo.place, lat: point.lat, lon: point.lon, label: point.label } }
+            : photo),
         people: family.people.map((person) => {
           if (!owns(user, person)) return person;
           const updated = { ...person };

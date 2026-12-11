@@ -38,7 +38,7 @@ test("источник точного места события сохраняе
   const event = page.locator(".life-event-editor").last();
   await event.locator(":scope > summary").click();
   await event.getByLabel("Дата", { exact: true }).fill("1909");
-  await event.getByLabel("Место", { exact: true }).fill("Москва");
+  await event.getByLabel("Место проживания", { exact: true }).fill("Москва");
   const claim = event.locator(".event-place-claim");
   await claim.locator(":scope > summary").click();
   await expect(claim.getByLabel("Название")).toHaveValue(title);
@@ -61,7 +61,7 @@ test("источник точного места события сохраняе
     await section.locator(":scope > summary").click();
   const reopened = page.locator(".life-event-editor").filter({ hasText: "1909" });
   await reopened.locator(":scope > summary").click();
-  await reopened.getByLabel("Место", { exact: true }).fill("Казань");
+  await reopened.getByLabel("Место проживания", { exact: true }).fill("Казань");
   const oldClaim = reopened.locator(".event-place-claim");
   await oldClaim.locator(":scope > summary").click();
   await expect(oldClaim.getByRole("alert")).toContainText("Источники относятся к прежнему месту Москва");

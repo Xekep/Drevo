@@ -147,7 +147,7 @@ test("photo places merge with people places without inventing life events for ta
   });
   const photos = [
     photo("a", { place: "г. Москва" }),
-    photo("b", { place: "Казань", tags: [tag("t", "a")] }),
+    photo("b", { place: "Казань", location: { place: "Казань", lat: 55.8, lon: 49.1 }, tags: [tag("t", "a")] }),
     photo("c", { place: "  " }),
   ];
   const places = familyPlaces([p], photos);
@@ -157,6 +157,8 @@ test("photo places merge with people places without inventing life events for ta
   assert.equal(places[0].location!.lat, 55);
   assert.equal(places[1].events.length, 0);
   assert.equal(places[1].photos[0].id, "b");
+  assert.deepEqual(places[1].location, photos[1].location);
+  assert.equal(familyPlaces([], [{ ...photos[1], place: "Тула" }])[0].location, undefined);
   assert.equal(familyPlaces([], photos)[0].events.length, 0);
 });
 

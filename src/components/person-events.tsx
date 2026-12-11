@@ -2,7 +2,7 @@ import { externalLinkAttributes } from "../shared/external-links.ts";
 import { useState } from "react";
 import { researchEvidenceAnchor } from "../domain/research-evidence";
 import { CalendarDays, GraduationCap, Plus, Trash2 } from "lucide-react";
-import type { ClaimConfidence, EventFactAlternative, PersonEvent, Source } from "../domain/types";
+import type { ClaimConfidence, EventFactAlternative, Person, PersonEvent, Source } from "../domain/types";
 import { CLAIM_CONFIDENCE_LABELS } from "../domain/claim-confidence.ts";
 import { repositorySummary } from "../domain/person-sources.ts";
 import { SourceRepositoryEditor } from "./source-repository-editor.tsx";
@@ -17,8 +17,27 @@ import { DocumentSourcePicker } from "./document-source-picker.tsx";
 import { CitationSourcesEditor } from "./union-sources-editor.tsx";
 import { HistoricalDateInput } from "./historical-date-input";
 import { normalizeEventCalendarDates, julianInputLabel } from "../domain/calendar-dates";
+type EventFormProfile = { date: string; end?: string; place: string };
+const eventProfiles: Record<PersonEvent["type"], EventFormProfile> = {
+  residence: { date: "Дата", end: "Конец периода", place: "Место проживания" },
+  work: { date: "Начало работы", end: "Окончание работы", place: "Населённый пункт или адрес" },
+  military: { date: "Начало службы", end: "Окончание службы", place: "Место службы" },
+  education: { date: "Начало учёбы", end: "Окончание учёбы", place: "Место учёбы" },
+  move: { date: "Дата переезда", place: "Куда переехал(а)" },
+  baptism: { date: "Дата крещения", place: "Место крещения" },
+  burial: { date: "Дата захоронения", place: "Место захоронения" },
+  marriage: { date: "Дата брака", place: "Место заключения брака" },
+  divorce: { date: "Дата развода", place: "Место развода" },
+  other: { date: "Дата", place: "Место" },
+};
+
 const hasAssessment = (event: PersonEvent) => !!(event.dateClaim?.confidence ||
   event.placeClaim?.confidence || event.alternatives?.some((item) => item.confidence));
+const educationResults = {
+  m: { completed: "Окончил", unfinished: "Не окончил", ongoing: "Учится" },
+  f: { completed: "Окончила", unfinished: "Не окончила", ongoing: "Учится" },
+  u: { completed: "Обучение завершено", unfinished: "Обучение не завершено", ongoing: "Учится" },
+};
 function EventAlternatives({ event, onChange, isAdmin, canAssess, savedIds }: {
   event: PersonEvent;
   onChange: (alternatives: EventFactAlternative[]) => void;
@@ -77,7 +96,9 @@ export function EventsEditor({
   savedEvents,
   onEditingChange,
   section = "events",
+  sex = "u",
 }: {
+  sex?: Person["sex"];
   events: PersonEvent[];
   onChange: (events: PersonEvent[]) => void;
   personId?: string;
@@ -129,7 +150,12 @@ export function EventsEditor({
       ? key === "marriage" || key === "divorce"
       : !["education", "marriage", "divorce"].includes(key));
   const shown = events.filter((event) => allowedTypes.some(([key]) => key === event.type));
-  const showPeriod = editing?.type === "work" || editing?.type === "education";
+  const profile = editing && eventProfiles[editing.type];
+  const savedEnd = editing && storedEvents.find((item) => item.id === editing.id)?.endDate;
+  const showPeriod = !!(profile?.end || savedEnd);
+  const endField = editing && <HistoricalDateInput label={profile?.end || "Конец периода"}
+    placeholder="Дата или год" date={editing.endDate} dateJulian={editing.endDateJulian} dateByzantine={editing.endDateByzantine}
+    onChange={(value) => update(editing.id, { endDate: value.date, endDateJulian: value.dateJulian, endDateByzantine: value.dateByzantine })} />;
   if (section === "legacy-marriage" && !shown.length) return null;
   const title = section === "education" ? "Образование" : section === "legacy-marriage"
     ? "Прежние записи о браке" : "События жизни";
@@ -173,7 +199,7 @@ export function EventsEditor({
               </small>
             </span>
           </summary>
-          {openId === event.id && editing && <PersonDetailDialog
+          {openId === event.id && editing && profile && <PersonDetailDialog
             title={section === "education" ? "Образование" : "Событие жизни"}
             dirty={JSON.stringify(editing) !== JSON.stringify(storedEvents.find((item) => item.id === editing.id)
               || { id: editing.id, type: section === "education" ? "education" : "residence" })}
@@ -189,7 +215,7 @@ export function EventsEditor({
             </label>}
             {section === "education" && <>
               <label>
-                Направление / специальность
+                Направление
                 <input maxLength={1000} value={event.educationField || ""}
                   placeholder="Например, программная инженерия, электротехника"
                   onChange={(change) => update(event.id, { educationField: change.target.value || undefined })} />
@@ -200,27 +226,9 @@ export function EventsEditor({
                     onClick={() => update(event.id, {
                       educationField: event.description?.trim(), description: undefined,
                     })}>
-                    Перенести старое описание в направление / специальность
+                    Перенести старое описание в направление
                   </button>
                 )}
-              <label>
-                Квалификация / степень
-                <input maxLength={1000} value={event.educationQualification || ""}
-                  placeholder="Например, бакалавр, инженер, техник"
-                  onChange={(change) => update(event.id, { educationQualification: change.target.value || undefined })} />
-              </label>
-              <label>
-                Результат обучения
-                <select value={event.educationStatus || ""}
-                  onChange={(change) => update(event.id, {
-                    educationStatus: (change.target.value || undefined) as PersonEvent["educationStatus"],
-                  })}>
-                  <option value="">Не указано</option>
-                  <option value="completed">Окончил(а)</option>
-                  <option value="ongoing">Учится</option>
-                  <option value="unfinished">Не окончил(а)</option>
-                </select>
-              </label>
             </>}
             {section !== "education" && <label>
               Событие
@@ -268,12 +276,6 @@ export function EventsEditor({
                   onChange={(change) => update(event.id, { militaryRank: change.target.value || undefined })} />
               </label>
             </>}
-            {event.type === "move" && <label>
-              Откуда переехал(а)
-              <input maxLength={1000} value={event.moveFrom || ""}
-                placeholder="Прежний населённый пункт"
-                onChange={(change) => update(event.id, { moveFrom: change.target.value || undefined })} />
-            </label>}
             {(resetEventIds.has(event.id) || saveTypeFirst(event)) && <p role="status">При смене типа из черновика сняты данные прежнего события: источники, оценки, другие значения или исходный тег GEDCOM. Сохраните новый тип, затем добавьте подходящие данные.</p>}
             {event.type === "other" && (
               <label>
@@ -290,13 +292,11 @@ export function EventsEditor({
               </label>
             )}
             <div className={showPeriod ? "event-period-fields" : undefined}>
-              <HistoricalDateInput label={event.type === "work" ? "Начало работы" : section === "education" ? "Начало учёбы" : "Дата"}
+              <HistoricalDateInput label={profile.date}
                 placeholder={showPeriod ? "Дата или год" : undefined}
                 date={event.date} dateJulian={event.dateJulian} dateByzantine={event.dateByzantine}
                 onChange={(value) => update(event.id, value)} />
-              {showPeriod && <HistoricalDateInput label={event.type === "work" ? "Окончание работы" : "Окончание учёбы"}
-                placeholder="Дата или год" date={event.endDate} dateJulian={event.endDateJulian} dateByzantine={event.endDateByzantine}
-                onChange={(value) => update(event.id, { endDate: value.date, endDateJulian: value.dateJulian, endDateByzantine: value.dateByzantine })} />}
+              {showPeriod && endField}
             </div>
             {!saveTypeFirst(event) && event.dateClaim && <details className="event-date-claim">
               <summary>Источники даты события{event.dateClaim?.sources.length
@@ -328,10 +328,14 @@ export function EventsEditor({
                     </label>}</>
                   : <p>Укажите одну дату без периода или приблизительной формулировки, чтобы привязать свидетельство.</p>}
             </details>}
+            {event.type === "move" && <label>
+              Откуда переехал(а)
+              <input maxLength={1000} value={event.moveFrom || ""}
+                placeholder="Прежний населённый пункт"
+                onChange={(change) => update(event.id, { moveFrom: change.target.value || undefined })} />
+            </label>}
             <label>
-              {section === "education" ? "Место учёбы" : event.type === "work" ? "Населённый пункт или адрес" :
-                event.type === "military" ? "Место службы" : event.type === "move" ?
-                  "Куда переехал(а)" : "Место"}
+              {profile.place}
               <input
                 maxLength={1000}
                 placeholder="Город, деревня или адрес"
@@ -386,6 +390,26 @@ export function EventsEditor({
                   : ""}
               </summary>
               <div className="life-event-fields">
+                {section === "education" && <>
+                  <label>
+                    Квалификация / степень
+                    <input maxLength={1000} value={event.educationQualification || ""}
+                      placeholder="Например, бакалавр, инженер, техник"
+                      onChange={(change) => update(event.id, { educationQualification: change.target.value || undefined })} />
+                  </label>
+                  <label>
+                    Результат обучения
+                    <select value={event.educationStatus || ""}
+                      onChange={(change) => update(event.id, {
+                        educationStatus: (change.target.value || undefined) as PersonEvent["educationStatus"],
+                      })}>
+                      <option value="">Не указано</option>
+                      <option value="completed">{educationResults[sex].completed}</option>
+                      <option value="ongoing">{educationResults[sex].ongoing}</option>
+                      <option value="unfinished">{educationResults[sex].unfinished}</option>
+                    </select>
+                  </label>
+                </>}
                 {event.type !== "other" && section !== "education" && (
                   <label>
                     Уточнение названия
@@ -399,9 +423,10 @@ export function EventsEditor({
                     />
                   </label>
                 )}
-                {!showPeriod && <HistoricalDateInput label="Конец периода"
-                  date={event.endDate} dateJulian={event.endDateJulian} dateByzantine={event.endDateByzantine}
-                  onChange={(value) => update(event.id, { endDate: value.date, endDateJulian: value.dateJulian, endDateByzantine: value.dateByzantine })} />}
+                {!showPeriod && <details>
+                  <summary>{event.endDate ? `Период до ${dateInputLabel(event.endDate)}` : "Указать период"}</summary>
+                  {endField}
+                </details>}
                 <label>
                   Приблизительная дата
                   <input
@@ -585,9 +610,11 @@ export function EventSourceList({ label, sources, canLoadDocuments }: {
 
 export function PersonEvents({
   events,
+  sex,
   canLoadDocuments = false,
 }: {
   events?: PersonEvent[];
+  sex: Person["sex"];
   canLoadDocuments?: boolean;
 }) {
   if (!events?.length) return null;
@@ -605,12 +632,11 @@ export function PersonEvents({
               <span className="event-label">{EVENT_NAMES[event.type]}</span>
               {event.title && <strong>{event.title}</strong>}
               {event.type === "education" && event.educationField &&
-                <p>Направление / специальность: {event.educationField}</p>}
+                <p>Направление: {event.educationField}</p>}
               {event.type === "education" && event.educationQualification &&
                 <p>Квалификация: {event.educationQualification}</p>}
               {event.type === "education" && event.educationStatus &&
-                <p>Результат: {({ completed: "окончил(а)", ongoing: "учится",
-                  unfinished: "не окончил(а)" })[event.educationStatus]}</p>}
+                <p>Результат: {educationResults[sex][event.educationStatus].toLocaleLowerCase("ru")}</p>}
               {event.type === "work" && event.organization &&
                 <p>Организация: {event.organization}</p>}
               {event.type === "work" && event.position &&

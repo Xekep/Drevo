@@ -44,7 +44,7 @@ test("сведения и события не создают привязок к
   await form.getByRole("button", { name: "Добавить событие" }).click();
   const event = form.locator(".life-event-editor").last();
   await event.getByLabel("Дата", { exact: true }).fill("1991");
-  await event.getByLabel("Место", { exact: true }).fill("Москва");
+  await event.getByLabel("Место проживания", { exact: true }).fill("Москва");
   await event.locator(".event-extra > summary").click();
   await expect(event.locator(".event-date-claim, .event-place-claim, .event-alternatives")).toHaveCount(0);
   await expect(event.getByRole("button", { name: "Добавить источник", exact: true })).toHaveCount(0);
