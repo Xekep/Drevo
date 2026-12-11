@@ -234,6 +234,37 @@ for (const scan of [
   });
 }
 
+test.describe("качество PDF на экране высокой плотности", () => {
+  test.use({ deviceScaleFactor: 2 });
+  test("мелкий текст отрисовывается под экран при открытии и при увеличении", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop");
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const uploaded = await page.request.post("/api/documents", {
+      headers: { "Content-Type": "application/pdf",
+        "X-Document-Metadata": encodeURIComponent(JSON.stringify({ title: "Диплом · проверка печати", personIds: [] })) },
+      data: await samplePdf(1),
+    });
+    expect(uploaded.status()).toBe(201);
+    await page.goto(`/documents/${(await uploaded.json()).id}`);
+    const book = page.frameLocator("iframe.pdf-book-frame");
+    const image = book.locator(".BRpage-visible img.BRpageimage").last();
+    await expect(image).toBeVisible();
+    const pixels = () => image.evaluate((node: HTMLImageElement) => ({
+      raster: node.naturalHeight, display: node.getBoundingClientRect().height,
+    }));
+    await expect.poll(async () => {
+      const { raster, display } = await pixels();
+      return display > 750 && raster >= display * 2 - 2;
+    }).toBe(true);
+    const initial = (await pixels()).raster;
+    const format = await image.evaluate(async (node: HTMLImageElement) => (await (await fetch(node.src)).blob()).type);
+    expect(format).toBe("image/png");
+    for (let click = 0; click < 6; click++)
+      await book.locator(".BRicon.zoom_in:visible").first().click();
+    await expect.poll(async () => (await pixels()).raster).toBeGreaterThan(initial);
+  });
+});
+
 test("верхний поиск находит PDF и открывает постоянную ссылку", async ({
   page,
 }, testInfo) => {
@@ -611,7 +642,7 @@ test("участник загружает PDF и читает страницы �
   await expect(book.locator(".BRfooter")).toBeVisible();
   const firstPage = book.locator(
     '.BRpage-visible[data-index="0"] img.BRpageimage',
-  );
+  ).last();
   await expect
     .poll(() =>
       firstPage.evaluate((image: HTMLImageElement) => image.naturalWidth),

@@ -4,6 +4,7 @@ import jqueryUrl from "@internetarchive/bookreader/BookReader/jquery-3.js?url";
 
 export type ReaderPage = { width: number; height: number; leafNum?: number };
 export type BookReaderInstance = {
+  imageCache: { reduceSet: { floor(reduce: number): number; decr(reduce: number): number } };
   init(): void;
   currentIndex(): number;
   jumpToIndex(index: number): void;
@@ -65,7 +66,7 @@ export type BookReaderConstructor = {
     metadata: { label: string; value: string }[];
     plugins?: { search: { enabled: boolean }; resume: { enabled: boolean } };
     getPageNum(index: number): string;
-    getPageURI(index: number): string;
+    getPageURI(index: number, reduce?: number): string;
     renderPageURI(image: HTMLImageElement, uri: string): void;
   }): BookReaderInstance;
   registerPlugin(
