@@ -63,10 +63,17 @@ function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
         blob
           ? resolve(blob)
           : reject(new Error("Не удалось подготовить страницу PDF")),
-      "image/webp",
-      0.92,
+      "image/png",
     );
   });
+}
+
+function pdfRasterEdge(page: ReaderPage, reduce: number) {
+  const edge = Math.max(page.width, page.height);
+  // Supersample fine print on ordinary displays and match the backing pixels on HiDPI.
+  const requested = edge * Math.max(2, window.devicePixelRatio) / reduce;
+  const pixelLimit = Math.sqrt(12_000_000 / (page.width * page.height)) * edge;
+  return Math.max(1, Math.floor(Math.min(requested, pixelLimit, 8192)));
 }
 
 async function readOutline(pdf: PDFDocumentProxy) {
@@ -103,7 +110,7 @@ async function prepareDocument(
   command: Extract<ReaderCommand, { type: "init" }>,
 ) {
   let dimensions: ReaderPage[];
-  let render: (index: number) => Promise<string>;
+  let render: (index: number, edge: number) => Promise<string>;
   let prefetch: (index: number) => void = () => {};
   let readBookmarks: () => void = () => {};
   let textSearch: PdfTextSearch | undefined;
@@ -124,30 +131,24 @@ async function prepareDocument(
     if (pdf.numPages < 1 || pdf.numPages > 2000)
       throw new Error("Документ должен содержать от 1 до 2000 страниц");
     pageCount = pdf.numPages;
-    const urls = new Map<number, { url: string; bytes: number }>();
+    const urls = new Map<string, { url: string; bytes: number }>();
     let cachedBytes = 0;
-    const pruneUrls = (latest: number) => {
+    const pruneUrls = (latest: string) => {
       const used = new Set(
         Array.from(
           document.querySelectorAll<HTMLImageElement>("img.BRpageimage"),
           (image) => image.src,
         ),
       );
-      const current = reader?.currentIndex() ?? latest;
-      for (const [index, entry] of urls) {
+      for (const [key, entry] of urls) {
         if (urls.size <= 24 && cachedBytes <= 32 * 1024 * 1024) break;
-        if (
-          index === latest ||
-          used.has(entry.url) ||
-          Math.abs(index - current) <= 4
-        )
-          continue;
-        urls.delete(index);
+        if (key === latest || used.has(entry.url)) continue;
+        urls.delete(key);
         cachedBytes -= entry.bytes;
         URL.revokeObjectURL(entry.url);
       }
     };
-    const pending = new Map<number, Promise<string>>();
+    const pending = new Map<string, Promise<string>>();
     let disposed = false;
     let activeRenders = 0;
     const waiting: (() => void)[] = [];
@@ -157,14 +158,15 @@ async function prepareDocument(
         waiting.shift()!();
       }
     };
-    render = (index: number): Promise<string> => {
-      const url = urls.get(index);
+    render = (index, edge): Promise<string> => {
+      const key = `${index}:${edge}`;
+      const url = urls.get(key);
       if (url) {
-        urls.delete(index);
-        urls.set(index, url);
+        urls.delete(key);
+        urls.set(key, url);
         return Promise.resolve(url.url);
       }
-      const inProgress = pending.get(index);
+      const inProgress = pending.get(key);
       if (inProgress) return inProgress;
       const task = (async () => {
         await new Promise<void>((resolve) => {
@@ -174,31 +176,33 @@ async function prepareDocument(
         if (disposed) throw new Error("Документ закрыт");
         const page = await pdf.getPage(index + 1);
         const original = page.getViewport({ scale: 1 });
-        const scale = Math.min(
-          2,
-          1600 / Math.max(original.width, original.height),
-        );
+        const scale = edge / Math.max(original.width, original.height);
         const viewport = page.getViewport({ scale });
         const canvas = document.createElement("canvas");
         canvas.width = Math.ceil(viewport.width);
         canvas.height = Math.ceil(viewport.height);
-        const context = canvas.getContext("2d");
-        if (!context) throw new Error("Не удалось отобразить страницу PDF");
-        await page.render({ canvas, canvasContext: context, viewport }).promise;
-        const blob = await canvasBlob(canvas);
-        page.cleanup();
+        let blob: Blob;
+        try {
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("Не удалось отобразить страницу PDF");
+          await page.render({ canvas, canvasContext: context, viewport }).promise;
+          blob = await canvasBlob(canvas);
+        } finally {
+          canvas.width = canvas.height = 0;
+          page.cleanup();
+        }
         if (disposed) throw new Error("Документ закрыт");
         const result = URL.createObjectURL(blob);
-        urls.set(index, { url: result, bytes: blob.size });
+        urls.set(key, { url: result, bytes: blob.size });
         cachedBytes += blob.size;
-        pruneUrls(index);
+        pruneUrls(key);
         return result;
       })().finally(() => {
-        pending.delete(index);
+        pending.delete(key);
         activeRenders--;
         nextRender();
       });
-      pending.set(index, task);
+      pending.set(key, task);
       return task;
     };
     cleanupDocument = () => {
@@ -209,30 +213,13 @@ async function prepareDocument(
       cachedBytes = 0;
       void loadingTask.destroy();
     };
-    // Keep exact sizes for mixed-format PDFs; render the opening spread in parallel.
-    const initial = Math.min(
-      pageCount - 1,
-      Math.max(0, command.initialPage - 1),
-    );
-    const spread =
-      initial === 0
-        ? [0]
-        : initial % 2
-          ? [initial, initial + 1]
-          : [initial - 1, initial];
-    [dimensions] = await Promise.all([
-      Promise.resolve(manifest),
-      Promise.all(spread.filter((index) => index < pageCount).map(render)),
-    ]);
+    dimensions = manifest;
     if (dimensions.length !== pdf.numPages)
       throw new Error("Число страниц PDF изменилось");
     prefetch = (index: number) => {
-      for (const page of [index, index + 1, index + 2, index + 3, index + 4]) {
-        if (page >= 0 && page < pageCount)
-          void render(page).catch((error) => {
-            send({ source, type: "error", message: String(error) });
-          });
-      }
+      // Warm PDF.js page data. BookReader supplies the display size when it needs a raster.
+      for (let page = index + 1; page <= Math.min(index + 2, pageCount - 1); page++)
+        void pdf.getPage(page + 1).catch(() => {});
     };
     readBookmarks = () => {
       void readOutline(pdf);
@@ -312,6 +299,8 @@ async function open(command: Extract<ReaderCommand, { type: "init" }>) {
       pageCount - 1,
       Math.max(0, command.initialPage - 1),
     );
+    const pdfPages = command.mimeType === "application/pdf";
+    const requestedImages = new WeakMap<HTMLImageElement, string>();
     reader = new BookReader({
       el: "#bookreader",
       data,
@@ -339,23 +328,31 @@ async function open(command: Extract<ReaderCommand, { type: "init" }>) {
       getPageNum(index) {
         return String(Math.min(pageCount - 1, Math.max(0, index)) + 1);
       },
-      getPageURI(index) {
-        return `drevo-page:${index}`;
+      getPageURI(index, reduce = 1) {
+        const edge = pdfPages && dimensions[index] ? pdfRasterEdge(dimensions[index], reduce || 1) : 0;
+        return `drevo-page:${index}:${edge}`;
       },
       renderPageURI(image, uri) {
         image.draggable = false;
-        const index = Number(uri.slice("drevo-page:".length));
+        const [index, edge] = uri.slice("drevo-page:".length).split(":").map(Number);
         if (!Number.isInteger(index) || index < 0 || index >= pageCount) return;
         image.alt = `Страница ${index + 1} документа`;
-        void render(index)
+        requestedImages.set(image, uri);
+        void render(index, edge)
           .then((url) => {
-            image.src = url;
+            if (requestedImages.get(image) === uri) image.src = url;
           })
           .catch((error) => {
             send({ source, type: "error", message: String(error) });
           });
       },
     });
+    // A PDF point has no native pixel size. BookReader's default scan reduction
+    // stops at 1 and would keep stretching the same image at higher zoom.
+    if (pdfPages) reader.imageCache.reduceSet = {
+      ...reader.imageCache.reduceSet,
+      floor: (reduce) => 2 ** (Math.floor(Math.log2(Math.max(1 / 64, reduce)) * 2) / 2),
+    };
     reader.init();
     // Keep the document page on a responsive change. An explicit choice in
     // the reader takes precedence over our automatic spread selection.
