@@ -109,6 +109,7 @@ test("public events retain specialized life facts while stripping internal field
       educationQualification: "Диплом", educationStatus: "completed" },
     { id: "work", type: "work", organization: "Архив", position: "Архивист" },
     { id: "military", type: "military", militaryUnit: "Часть 1", militaryRank: "Рядовой" },
+    { id: "rank", type: "rank", title: "Сержант", rankEra: "ussr", rankStatus: "reserve" },
     { id: "move", type: "move", moveFrom: "Москва", place: "Тула" },
   ];
   original.people[0].events = events.map(event => Object.assign({ ...event,

@@ -1,3 +1,5 @@
+import { rankCatalog, rankOptions } from "../src/domain/military-ranks.ts";
+import { rankDetails } from "../src/domain/rank-record.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { exportGedcom, importGedcom } from "../src/domain/gedcom.ts";
@@ -62,6 +64,9 @@ for (const version of ["5.5.1", "7.0"] as const)
         position: "Инженер-технолог" },
       { id: "army", type: "military", date: "1942", militaryUnit: "544-й полк",
         militaryRank: "красноармеец" },
+      { id: "rank", type: "rank", title: "Младший лейтенант медицинской службы",
+        rankEra: "ussr", rankStatus: "liable", date: "1960" },
+      { id: "rank2", type: "rank", title: "Чин по семейному документу" },
       { id: "move", type: "move", date: "1960", moveFrom: "Пермь", place: "Москва" },
     ];
     const family: Family = { title: "Семья", description: "", demo: false,
@@ -72,6 +77,12 @@ for (const version of ["5.5.1", "7.0"] as const)
     const encoded = exportGedcom(family, { version });
     assert.match(encoded, /_DREVO_EVENT_DETAILS/);
     const restored = importGedcom(encoded, `special-${version}`).family.people[0].events || [];
+    const ranks = restored.filter((event) => event.type === "rank");
+    assert.equal(ranks.length, 2);
+    assert.equal(ranks[0].title, "Младший лейтенант медицинской службы");
+    assert.equal(ranks[0].rankStatus, "liable");
+    assert.equal(ranks[0].rankEra, "ussr");
+    assert.equal(ranks[1].title, "Чин по семейному документу");
     const study = restored.find((event) => event.type === "education");
     assert.equal(study?.educationField, "Прикладная математика");
     assert.equal(study?.educationQualification, "Инженер");
@@ -82,3 +93,26 @@ for (const version of ["5.5.1", "7.0"] as const)
     assert.equal(restored.find((event) => event.type === "military")?.militaryUnit, "544-й полк");
     assert.equal(restored.find((event) => event.type === "move")?.moveFrom, "Пермь");
   });
+
+test("отдельное звание не требует службы, допускает архивную формулировку и проверяет статус", () => {
+  const rank = { id: "r", type: "rank", title: "Прапорщик", rankEra: "ussr", rankStatus: "liable" } as const;
+  assert.equal(rankDetails(rank, "f"), "СССР · Военнообязанная");
+  assert.doesNotThrow(() => validateEvents([rank]));
+  for (const patch of [{ title: " " }, { rankEra: "constructor" }, { rankStatus: 1 }, { type: "military" }])
+    assert.throws(() => validateEvents([{ ...rank, ...patch }]));
+  assert.equal(retypeEvent(rank, "military").event.rankStatus, undefined);
+});
+
+test("справочник различает государства, роды службы и варианты записи", () => {
+  assert.deepEqual(rankOptions("ussr", "мл лейт мед"), ["Младший лейтенант медицинской службы"]);
+  assert.deepEqual(rankOptions("empire", "подъесаул"), ["Подъесаул", "Лейб-гвардии подъесаул"]);
+  assert.equal(rankOptions("ussr", "лейтенант")[0], "Лейтенант");
+  assert.equal(rankOptions("russia", "гвардии капитан")[0], "Гвардии капитан");
+  assert.deepEqual(rankOptions("russia", "капитан 2-го ранга"), ["Капитан 2 ранга"]);
+  assert.deepEqual(rankOptions("empire", "капитан II ранга"), ["Капитан 2 ранга"]);
+  assert.deepEqual(rankOptions("russia", "комдив"), []);
+  assert.deepEqual(rankOptions("ussr", "военврач 1"), ["Военврач 1 ранга"]);
+  assert.ok(rankOptions("ussr", "", "Корабельные звания").includes("Мичман"));
+  for (const groups of Object.values(rankCatalog))
+    for (const group of groups) assert.equal(new Set(group.names).size, group.names.length);
+});

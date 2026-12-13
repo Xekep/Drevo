@@ -1,3 +1,4 @@
+import { rankEras, rankStatuses } from "./rank-record.ts";
 import type { PersonEvent } from "./types.ts";
 import { validDate, dateBound, safeUrl, normalizeDateInput } from "./dates.ts";
 import { validCalendarPair, validByzantinePair } from "./calendar-dates.ts";
@@ -8,6 +9,7 @@ export const EVENT_NAMES: Record<PersonEvent["type"], string> = {
   education: "Учёба",
   work: "Работа",
   military: "Военная служба",
+  rank: "Воинское звание",
   marriage: "Брак",
   divorce: "Развод",
   baptism: "Крещение",
@@ -50,7 +52,7 @@ export function retypeEvent(event: PersonEvent, type: PersonEvent["type"]) {
     dateClaim: undefined, placeClaim: undefined, alternatives: undefined,
     educationField: undefined, educationQualification: undefined, educationStatus: undefined,
     organization: undefined, position: undefined, militaryUnit: undefined,
-    militaryRank: undefined, moveFrom: undefined },
+    militaryRank: undefined, rankEra: undefined, rankStatus: undefined, moveFrom: undefined },
   removedDetails };
 }
 export function validateEvents(events: unknown): void {
@@ -84,6 +86,11 @@ export function validateEvents(events: unknown): void {
           e[key].length > (key === "description" ? 10000 : 1000))
       )
         throw new Error("Проверьте описание события");
+    if (e.type === "rank" && !e.title?.trim())
+      throw new Error("Укажите воинское звание или чин");
+    if ((e.rankEra !== undefined && (e.type !== "rank" || typeof e.rankEra !== "string" || !Object.hasOwn(rankEras, e.rankEra))) ||
+      (e.rankStatus !== undefined && (e.type !== "rank" || typeof e.rankStatus !== "string" || !Object.hasOwn(rankStatuses, e.rankStatus))))
+      throw new Error("Проверьте период и статус воинского звания");
     if ((e.educationStatus !== undefined &&
         !["completed", "ongoing", "unfinished"].includes(e.educationStatus)) ||
       (e.type !== "education" && (e.educationField !== undefined ||

@@ -697,6 +697,10 @@ export function PersonEditor({
                 isAdmin={isAdmin}
                 onChange={(awards) => field("awards", awards)}
               />
+              <EventsEditor section="rank" sex={hintDraft.sex} events={draft.events || []}
+                onEditingChange={setDetailDirty} savedEvents={person.events}
+                onChange={(events) => field("events", events)}
+                personId={person.id} isAdmin={isAdmin} canAssess={canAssessArchiveEvidence(user)} />
             </div>
           )}
         </div>

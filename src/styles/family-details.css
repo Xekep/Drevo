@@ -560,3 +560,68 @@
     gap: 9px;
   }
 }
+
+/* Воинские звания */
+.rank-editor { min-width: 0; }
+.award-editor-compact + .rank-editor { border-top: 1px solid var(--line); margin-top: 8px; }
+.rank-editor .life-event-editor { margin: 0 0 6px; }
+.rank-editor .life-event-editor > summary { min-height: 44px; padding: 8px 12px; }
+.rank-picker { min-width: 0; }
+.person-detail-dialog .rank-picker textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 132px;
+  padding: 10px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  field-sizing: content;
+  resize: vertical;
+}
+.rank-heading, .rank-heading button, .rank-summary summary, .rank-entry {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.rank-heading { justify-content: space-between; }
+.person-detail-dialog .rank-heading button, .person-detail-dialog .rank-options button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  border: 0;
+  padding: 0 6px;
+  color: #395b43;
+  background: transparent;
+}
+.rank-picker > div:last-child:not([hidden]) {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-top: 6px;
+  background: #f7f9f4;
+  padding: 6px;
+}
+.rank-options { max-height: min(210px, 30dvh); overflow: auto; overscroll-behavior: contain; }
+.person-detail-dialog .rank-options button { text-align: left; width: 100%; padding: 6px 10px; }
+.person-detail-dialog .rank-options button:is(:hover, :focus-visible) { background: #e7eee2; }
+.rank-summary {
+  width: fit-content;
+  max-width: 100%;
+  margin: 10px auto 0;
+  padding: 0 12px;
+  border: 1px solid #dce4d6;
+  background: #f7f9f4;
+  border-radius: 12px;
+  color: #334e3b;
+}
+.rank-summary summary { list-style: none; min-height: 44px; cursor: pointer; }
+.rank-summary summary::-webkit-details-marker { display: none; }
+.rank-summary details[open] summary > svg { transform: rotate(180deg); }
+.rank-summary details > .rank-entry { border-top: 1px solid #dce4d6; }
+.rank-entry { padding: 8px 0; text-align: left; overflow-wrap: anywhere; }
+.rank-entry svg { color: #816232; flex-shrink: 0; }
+.rank-summary .rank-entry strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.rank-entry small { display: block; font-size: 12px; color: #566753; margin-top: 2px; }
+.rank-entry small:empty { display: none; }
