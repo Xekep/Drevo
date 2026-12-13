@@ -1188,6 +1188,7 @@ test("новый человек начинается с имени, а нагр�
   ).toBeVisible();
   await expect(page.getByRole("textbox", { name: /ФИО/ })).toBeVisible();
   await expect(page.locator(".person-editor-portrait-awards")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Добавить звание" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Сохранить" })).toBeVisible();
 });
 
