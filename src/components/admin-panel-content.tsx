@@ -52,7 +52,7 @@ import {
   currentArchiveContext,
   memberPreviewPath,
   scopedArchivePath,
-} from "../domain/archive-context";
+} from "../data/archive-context";
 import { ArchiveSettingsForm } from "./archive-settings";
 type UserPatch = {
   role?: Role;

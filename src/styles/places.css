@@ -441,3 +441,19 @@
     transition: none;
   }
 }
+
+.places-provider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.places-provider input {
+  accent-color: #416b50;
+}
+.map-candidates button[aria-pressed="true"] {
+  background: #e2eddf;
+  border-color: #416b50;
+}

@@ -82,6 +82,7 @@ export async function backfillArchiveAccessInTransaction(
     "utf8",
   );
   await client.query(schema);
+  await client.query("ALTER TABLE archive_tree_settings ADD COLUMN IF NOT EXISTS external_geocoding boolean NOT NULL DEFAULT true");
   await client.query(readFileSync(new URL("./114_member_branch_roots.sql", import.meta.url), "utf8"));
   await client.query(
     readFileSync(
@@ -154,6 +155,8 @@ export async function backfillArchiveAccessInTransaction(
   const sourceTree = await shadowRows(client, archiveId, "tree_settings");
   if (sourceTree.length > 1) throw new Error("Несколько строк tree_settings");
   const tree = sourceTree.map((row) => ({
+    external_geocoding: row.external_geocoding === undefined ? true :
+      booleanValue(row.external_geocoding, "tree_settings.external_geocoding"),
     reverse_timeline: booleanValue(
       row.reverse_timeline,
       "tree_settings.reverse_timeline",
@@ -161,8 +164,8 @@ export async function backfillArchiveAccessInTransaction(
   }));
   if (tree[0])
     await client.query(
-      "INSERT INTO archive_tree_settings(archive_id,reverse_timeline) VALUES($1,$2)",
-      [archiveId, tree[0].reverse_timeline],
+      "INSERT INTO archive_tree_settings(archive_id,reverse_timeline,external_geocoding) VALUES($1,$2,$3)",
+      [archiveId, tree[0].reverse_timeline, tree[0].external_geocoding],
     );
 
   const actualUsers = (
@@ -211,7 +214,7 @@ export async function backfillArchiveAccessInTransaction(
     throw new Error("Настройки доступа отличаются после переноса");
   const actualTree = (
     await client.query(
-      "SELECT reverse_timeline FROM archive_tree_settings WHERE archive_id=$1",
+      "SELECT reverse_timeline,external_geocoding FROM archive_tree_settings WHERE archive_id=$1",
       [archiveId],
     )
   ).rows;

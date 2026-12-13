@@ -1,3 +1,4 @@
+import { useNarrowScreen } from "../hooks/useNarrowScreen";
 import { useEffect, useId, useRef, useState } from "react";
 import { FileText, Globe, Search, X } from "lucide-react";
 import { fullName, years, matchesPerson, type Person } from "../domain";
@@ -28,6 +29,7 @@ export function TreeSearch({
   onRequestOpen?: () => void;
 }) {
   const id = useId();
+  const narrow = useNarrowScreen();
   const [open, setOpen] = useState(false),
     [active, setActive] = useState<number | "global">(0),
     ref = useRef<HTMLInputElement>(null);
@@ -199,7 +201,7 @@ export function TreeSearch({
           }
         }}
         placeholder={
-          onSelectDocument ? "Найти человека или документ…" : "Найти человека…"
+          narrow ? "Поиск…" : onSelectDocument ? "Найти человека или документ…" : "Найти человека…"
         }
         aria-label={
           onSelectDocument ? "Найти человека или документ" : "Найти человека"

@@ -25,7 +25,7 @@ import {
   archiveTargetPath,
   type ArchiveTarget,
 } from "./domain/archive-links";
-import { currentArchiveContext, memberPreviewAt, scopedArchivePath } from "./domain/archive-context.ts";
+import { currentArchiveContext, memberPreviewAt, scopedArchivePath } from "./data/archive-context.ts";
 import { adminMatchSourcePath, archiveDocumentAt, archiveDocumentPath, archiveAlbumAt, archiveAlbumPath } from "./domain/archive-routes.ts";
 import {
   ArchiveNavigation,

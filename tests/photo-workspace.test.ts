@@ -13,7 +13,7 @@ import { photoFileError } from "../src/domain/photo-upload.ts";
 import { photoCaption, photoLabel } from "../src/domain/photo-metadata.ts";
 import { familyPlaces } from "../src/domain/places.ts";
 import { portraitCrop } from "../src/domain/portrait-crop.ts";
-import { mediaPreview } from "../src/domain/media-preview.ts";
+import { mediaPreview } from "../src/data/media-preview.ts";
 import { imagePreviews } from "../src/server/image-previews.ts";
 import { findPeople } from "../src/domain/people-search.ts";
 import {

@@ -1,5 +1,5 @@
 import type { GenealogyExportFormat } from "../../domain/genealogy-transfer";
-import { archiveResourceUrl } from "../../domain/archive-context.ts";
+import { archiveResourceUrl } from "../../data/archive-context.ts";
 
 /** A form keeps large GEDZIP downloads out of the browser's JavaScript heap. */
 export function downloadVisibleGenealogy(

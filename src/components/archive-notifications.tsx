@@ -16,7 +16,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { scopedArchivePath } from "../domain/archive-context.ts";
+import { scopedArchivePath } from "../data/archive-context.ts";
 import { useArchiveNotifications } from "../hooks/useArchiveNotifications.ts";
 import { MemorialNotifications } from "./memorial-notifications.tsx";
 import "../styles/archive-notifications.css";

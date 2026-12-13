@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { archiveResourceUrl } from "../../domain/archive-context.ts";
+import { archiveResourceUrl } from "../../data/archive-context.ts";
 
 export function useDiscussionCount(personId: string, enabled: boolean) {
   const url = archiveResourceUrl(

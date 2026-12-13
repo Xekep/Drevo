@@ -10,7 +10,7 @@ import { Avatar } from "./person-panel";
 import { LoadMore, useListLimit } from "./load-more";
 import { ArchiveLink } from "./archive-link";
 import { archiveTargetPath } from "../domain/archive-links";
-import { scopedArchivePath } from "../domain/archive-context";
+import { scopedArchivePath } from "../data/archive-context";
 import { PeopleFilterBuilder } from "./people-filter-builder";
 import { BookmarkButton } from "./personal-bookmarks";
 export function PeopleCatalog({

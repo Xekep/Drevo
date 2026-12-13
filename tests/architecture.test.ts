@@ -25,6 +25,7 @@ const options = ts.parseJsonConfigFileContent(
 ).options;
 const name = (path: string) => relative(root, path).replaceAll("\\", "/");
 type Dependency = { source: string; target?: string; runtime: boolean };
+const browserGlobals: string[] = [];
 const graph = new Map<string, Dependency[]>();
 for (const path of files) {
   const file = ts.createSourceFile(
@@ -45,6 +46,12 @@ for (const path of files) {
     });
   }
   function visit(node: ts.Node) {
+    if (ts.isIdentifier(node) && (node.text === "window" || node.text === "document") &&
+        /^src\/domain\//.test(name(path)) &&
+        (ts.isTypeOfExpression(node.parent) ||
+          (ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node &&
+            ["location", "querySelector", "localStorage", "createElement"].includes(node.parent.name.text))))
+      browserGlobals.push(name(path) + " → " + node.parent.getText(file));
     if (
       ts.isImportDeclaration(node) &&
       ts.isStringLiteral(node.moduleSpecifier)
@@ -88,6 +95,10 @@ for (const path of files) {
   visit(file);
   graph.set(path, dependencies);
 }
+
+test("domain functions do not read the current tab or DOM", () => {
+  assert.deepEqual(browserGlobals, []);
+});
 
 test("domain and shared contracts stay independent of UI, HTTP and persistence", () => {
   const violations: string[] = [];

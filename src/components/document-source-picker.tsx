@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { archiveFetch } from "../data/archive-fetch.ts";
-import { scopedArchivePath } from "../domain/archive-context.ts";
+import { scopedArchivePath } from "../data/archive-context.ts";
 import { archiveDocumentPath } from "../domain/archive-routes.ts";
 
 export type DocumentOption = { id: string; title: string };

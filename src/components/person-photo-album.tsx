@@ -1,7 +1,7 @@
 import { ChevronRight, Images } from "lucide-react";
 import type { ArchivePhoto } from "../domain";
 import { newestPhotos } from "../domain/photo-albums";
-import { mediaPreview } from "../domain/media-preview";
+import { mediaPreview } from "../data/media-preview";
 import { PortraitImage } from "./portrait-image";
 
 const TREE_FULLSCREEN_HISTORY_MARKER = "drevoTreeFullscreen";

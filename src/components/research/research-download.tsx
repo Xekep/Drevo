@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { archiveResourceUrl } from "../../domain/archive-context.ts";
+import { archiveResourceUrl } from "../../data/archive-context.ts";
 import type { ResearchFile } from "../../shared/research-protocol.ts";
 
 const timeFormat = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });

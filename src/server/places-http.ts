@@ -4,7 +4,8 @@ import type { createAuth } from "./auth.ts";
 import type { settingsStore } from "./settings.ts";
 import type { GeocodingStore } from "./geocoding.ts";
 import { isSameOriginRequest } from "./same-origin.ts";
-import { familyPlaces, placeKey } from "../domain/places.ts";
+import { branchRootKey } from "../domain/access.ts";
+import { familyPlaces, placeKey, placeSearch } from "../domain/places.ts";
 import { isScopedUser, projectFamilyForUser } from "../domain/tree-access.ts";
 import { finished } from "node:stream/promises";
 import { assertMemberPreviewDelivery, memberPreviewTarget,
@@ -23,6 +24,12 @@ export function placesHttp({
   geocoding: GeocodingStore;
   publicOrigin?: string;
 }) {
+  // One bounded index per archive and visibility scope. Never cache a grant.
+  const indexes = new Map<string, symbol>();
+  const currentRevision = archive.db.prepare(
+    "SELECT revision FROM archive WHERE id=1",
+    "SELECT revision FROM archives WHERE id=current_setting('drevo.archive_id',true)",
+  );
   const json = (res: ServerResponse, status: number, value: unknown) => {
     res.writeHead(status, {
       "Content-Type": "application/json; charset=utf-8",
@@ -53,26 +60,49 @@ export function placesHttp({
     )
       return json(res, 403, { error: "Откройте карту в архиве" });
 
-    const query = (url.searchParams.get("q") || "").trim();
+    const query = placeSearch(url.searchParams.get("q") || "");
+    if (!query) return json(res, 400, { error: "Укажите только населённый пункт и регион или выберите точку вручную" });
+    if (access.externalGeocoding === false)
+      return json(res, 200, { query, candidates: [], disabled: true, notice: "Владелец отключил внешний поиск мест" });
     const preview = memberPreviewTarget(req);
     const target = preview ? await auth.currentUser(req) : null;
     const revision = preview ? (await archive.meta()).revision : null;
     const permittedQuery = async () => {
+      const settings = await visibility.read();
+      if (settings.externalGeocoding === false) return false;
       if (await auth.canEdit(req)) return true;
-      const settings = await visibility.read(),
-        { family } = await archive.read(),
-        subject = await auth.currentUser(req);
+      const subject = await auth.currentUser(req);
       if (preview && (!target || !samePreviewMember(subject, target))) return false;
-      const projected = isScopedUser(subject) ? projectFamilyForUser(family, subject) : family,
-        people =
-          (await auth.canRead(req)) || settings.publicTree ? projected.people : [],
-        photos =
-          (await auth.canRead(req)) || settings.publicAlbums
-            ? projected.photos
-            : [];
-      return familyPlaces(people, photos).some(
-        (place) => place.key === placeKey(query),
-      );
+      const readable = await auth.canRead(req);
+      const tree = readable || settings.publicTree, albums = readable || settings.publicAlbums;
+      if (!tree && !albums) return false;
+      const scope = JSON.stringify([tree, albums, isScopedUser(subject) ? [
+        subject.id, subject.personId, subject.treeAccess, branchRootKey(subject.branchRootIds),
+      ] : null]);
+      const reusable = archive.db.canReuseGraphCache();
+      const key = indexes.get(scope);
+      const index = reusable && key ? archive.cacheBudget.getDerived<{
+        revision: number; names: Set<string>;
+      }>(key) : undefined;
+      const name = placeKey(query);
+      if (index && index.revision === Number((await currentRevision.get())?.revision))
+        return index.names.has(name);
+      const { family, revision } = await archive.read();
+      const visible = projectFamilyForUser(family, subject);
+      const names = new Set(familyPlaces(tree ? visible.people : [], albums ? visible.photos : [])
+        .map(place => placeKey(placeSearch(place.name))).filter(Boolean));
+      if (reusable) {
+        const old = indexes.get(scope);
+        if (old) archive.cacheBudget.remove(old);
+        const symbol = Symbol("visible places");
+        let size = scope.length * 2 + 256;
+        for (const value of names) size += value.length * 2 + 96;
+        indexes.set(scope, symbol);
+        archive.cacheBudget.setDerived(symbol, { revision, names }, size, () => {
+          if (indexes.get(scope) === symbol) indexes.delete(scope);
+        });
+      }
+      return names.has(name);
     };
 
     if (!(await permittedQuery()))

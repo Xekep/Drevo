@@ -110,7 +110,8 @@ async function prepareDocument(
   command: Extract<ReaderCommand, { type: "init" }>,
 ) {
   let dimensions: ReaderPage[];
-  let render: (index: number, edge: number) => Promise<string>;
+  const requestedImages = new WeakMap<HTMLImageElement, string>();
+  let render: (index: number, edge: number, image: HTMLImageElement) => Promise<string | null>;
   let prefetch: (index: number) => void = () => {};
   let readBookmarks: () => void = () => {};
   let textSearch: PdfTextSearch | undefined;
@@ -148,7 +149,10 @@ async function prepareDocument(
         URL.revokeObjectURL(entry.url);
       }
     };
-    const pending = new Map<string, Promise<string>>();
+    const pending = new Map<string, {
+      targets: Set<HTMLImageElement>;
+      task: Promise<string | null>;
+    }>();
     let disposed = false;
     let activeRenders = 0;
     const waiting: (() => void)[] = [];
@@ -158,7 +162,7 @@ async function prepareDocument(
         waiting.shift()!();
       }
     };
-    render = (index, edge): Promise<string> => {
+    render = (index, edge, image) => {
       const key = `${index}:${edge}`;
       const url = urls.get(key);
       if (url) {
@@ -167,14 +171,24 @@ async function prepareDocument(
         return Promise.resolve(url.url);
       }
       const inProgress = pending.get(key);
-      if (inProgress) return inProgress;
+      if (inProgress) {
+        inProgress.targets.add(image);
+        return inProgress.task;
+      }
+      const targets = new Set([image]);
+      // BookReader also renders detached preloads. Only drop a request when
+      // every consumer has explicitly switched to another page or resolution.
+      const needed = () => !disposed && [...targets].some(
+        target => requestedImages.get(target) === "drevo-page:" + key,
+      );
       const task = (async () => {
         await new Promise<void>((resolve) => {
           waiting.push(resolve);
           nextRender();
         });
-        if (disposed) throw new Error("Документ закрыт");
+        if (!needed()) return null;
         const page = await pdf.getPage(index + 1);
+        if (!needed()) { page.cleanup(); return null; }
         const original = page.getViewport({ scale: 1 });
         const scale = edge / Math.max(original.width, original.height);
         const viewport = page.getViewport({ scale });
@@ -186,6 +200,7 @@ async function prepareDocument(
           const context = canvas.getContext("2d");
           if (!context) throw new Error("Не удалось отобразить страницу PDF");
           await page.render({ canvas, canvasContext: context, viewport }).promise;
+          if (!needed()) return null;
           blob = await canvasBlob(canvas);
         } finally {
           canvas.width = canvas.height = 0;
@@ -202,7 +217,7 @@ async function prepareDocument(
         activeRenders--;
         nextRender();
       });
-      pending.set(key, task);
+      pending.set(key, { targets, task });
       return task;
     };
     cleanupDocument = () => {
@@ -265,7 +280,7 @@ async function prepareDocument(
     dimensions = [{ width: image.naturalWidth, height: image.naturalHeight }];
     render = () => Promise.resolve(command.url);
   }
-  return { dimensions, render, prefetch, readBookmarks, textSearch };
+  return { dimensions, render, requestedImages, prefetch, readBookmarks, textSearch };
 }
 
 async function open(command: Extract<ReaderCommand, { type: "init" }>) {
@@ -274,7 +289,7 @@ async function open(command: Extract<ReaderCommand, { type: "init" }>) {
   try {
     const [
       BookReader,
-      { dimensions, render, prefetch, readBookmarks, textSearch },
+      { dimensions, render, requestedImages, prefetch, readBookmarks, textSearch },
     ] = await Promise.all([loadBookReader(), prepareDocument(command)]);
     if (textSearch) {
       const { makePdfSearchPlugin } =
@@ -300,7 +315,6 @@ async function open(command: Extract<ReaderCommand, { type: "init" }>) {
       Math.max(0, command.initialPage - 1),
     );
     const pdfPages = command.mimeType === "application/pdf";
-    const requestedImages = new WeakMap<HTMLImageElement, string>();
     reader = new BookReader({
       el: "#bookreader",
       data,
@@ -338,12 +352,13 @@ async function open(command: Extract<ReaderCommand, { type: "init" }>) {
         if (!Number.isInteger(index) || index < 0 || index >= pageCount) return;
         image.alt = `Страница ${index + 1} документа`;
         requestedImages.set(image, uri);
-        void render(index, edge)
+        void render(index, edge, image)
           .then((url) => {
-            if (requestedImages.get(image) === uri) image.src = url;
+            if (url && requestedImages.get(image) === uri) image.src = url;
           })
           .catch((error) => {
-            send({ source, type: "error", message: String(error) });
+            if (requestedImages.get(image) === uri)
+              send({ source, type: "error", message: String(error) });
           });
       },
     });

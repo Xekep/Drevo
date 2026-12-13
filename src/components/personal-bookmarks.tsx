@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Bookmark, BookmarkCheck, Trash2, X } from "lucide-react";
 import { archiveFetch } from "../data/archive-fetch.ts";
-import { scopedArchivePath } from "../domain/archive-context.ts";
+import { scopedArchivePath } from "../data/archive-context.ts";
 import type {
   BookmarkTarget,
   PersonalBookmark,

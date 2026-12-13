@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ArchivePhoto } from "../../domain/types.ts";
-import { mediaPreview } from "../../domain/media-preview.ts";
+import { mediaPreview } from "../../data/media-preview.ts";
 
 function createPreloadCache() {
   const images = new Map<string, HTMLImageElement>();

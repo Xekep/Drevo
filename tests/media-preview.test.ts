@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { archiveResourceUrl, memberPreviewPath } from "../src/domain/archive-context.ts";
-import { mediaPreview } from "../src/domain/media-preview.ts";
+import { archiveResourceUrl, memberPreviewPath } from "../src/data/archive-context.ts";
+import { mediaPreview } from "../src/data/media-preview.ts";
 
 test("pre-scoped photo previews keep archive and participant identity", () => {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");

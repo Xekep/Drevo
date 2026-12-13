@@ -11,8 +11,25 @@ export const placeKey = (text: string) =>
     .replace(/^(?:г\.?|город)\s+/u, "")
     .replace(/\s+/g, " ")
     .trim();
+const administrativeArea = /(?:^|\s)(?:обл(?:асть)?|край|округ|район|р-н|республика|губерния|уезд|волость|сельсовет|россия|ссср|рсфср|рф|регион|муниципалитет|district|region|oblast|krai|county|province)(?:[.\s]|$)/iu;
+const settlement = /^(?:деревня|село|город|пос[её]лок|хутор|станица|[гдс]\.)\s/iu;
+
 export function placeSearch(text: string) {
-  return text.trim();
+  // The archive retains the original text. Only send locality-level terms to providers.
+  const parts: string[] = [];
+  for (const raw of text.normalize("NFKC").split(/[,;\n]/u)) {
+    const part = raw.trim();
+    if (!part) continue;
+    // Keep historical closed-town names such as Свердловск-44.
+    if (!/^[\p{L}\p{M}][\p{L}\p{M} .’'–—-]*(?:-\d{1,3})?$/u.test(part) ||
+        /(?:^|[\s.])(?:ул|улица|улицы|проспект|просп|пр-т|пр-кт|пр-д|переулок|пер|проезд|наб|набережная|площадь|пл|бульвар|б-р|шоссе|ш|тупик|микрорайон|мкр|кв|квартира|квартал|дом|корпус|корп|строение|офис|подъезд|комната|участок|владение|street|st|avenue|road|rd|apt|house|suite|flat)(?:[.\s]|$)/iu.test(part)) break;
+    // A bare name after a locality may already refer to a street.
+    const previous = parts.at(-1);
+    if (previous && !administrativeArea.test(previous) &&
+        !administrativeArea.test(part) && !settlement.test(part)) break;
+    parts.push(part);
+  }
+  return parts.join(", ");
 }
 /** Широта и долгота в десятичных градусах либо в градусах, минутах и секундах. */
 export function parsePlaceCoordinates(text: string) {
@@ -150,6 +167,7 @@ export type PlaceCandidate = {
 };
 export type PlaceResult = {
   query: string;
+  disabled?: boolean;
   candidates: PlaceCandidate[];
   automatic?: PlaceCandidate;
   notice?: string;

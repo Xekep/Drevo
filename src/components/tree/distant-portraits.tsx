@@ -3,7 +3,7 @@ import { layoutGpuText } from "./gpu-text-layout.ts";
 import { useStoreApi } from "@xyflow/react";
 import { resolvedSex, safeUrl } from "../../domain";
 import { fullName } from "../../domain/dates.ts";
-import { mediaPreview } from "../../domain/media-preview.ts";
+import { mediaPreview } from "../../data/media-preview.ts";
 import { mayRetryPortrait, portraitLoadTimeoutMs, portraitRetryDelays, retryPortraitUrl, waitForPortraitRetry } from "../portrait-retry.ts";
 import { roundedRoute, Spatial } from "../../domain/edge-routing.ts";
 import type { HouseholdNodeType } from "./household-node.tsx";

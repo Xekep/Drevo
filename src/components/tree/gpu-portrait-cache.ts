@@ -1,4 +1,4 @@
-import { mediaPreview } from "../../domain/media-preview.ts";
+import { mediaPreview } from "../../data/media-preview.ts";
 import { safeUrl } from "../../domain/index.ts";
 import { mayRetryPortrait, portraitLoadTimeoutMs, portraitRetryDelays, retryPortraitUrl, waitForPortraitRetry } from "../portrait-retry.ts";
 

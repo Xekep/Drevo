@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { archiveFetch } from "../data/archive-fetch.ts";
 import { fetchWithTimeout } from "../data/request-timeout.ts";
-import { archiveResourceUrl } from "../domain/archive-context.ts";
+import { archiveResourceUrl } from "../data/archive-context.ts";
 import { safeUrl, type ArchiveUser, type Person } from "../domain";
-import { mediaPreview } from "../domain/media-preview";
+import { mediaPreview } from "../data/media-preview";
 import { PortraitImage } from "./portrait-image";
 
 function LinkedPortrait({ personId, fallback }: { personId: string; fallback: ReactNode }) {

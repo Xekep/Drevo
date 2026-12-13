@@ -8,7 +8,7 @@ import {
   years,
   type Family,
 } from "../../domain";
-import { mediaPreview } from "../../domain/media-preview.ts";
+import { mediaPreview } from "../../data/media-preview.ts";
 
 const DEFAULT_GENERATIONS = 5;
 const ROOT_RADIUS = 78;

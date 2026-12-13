@@ -3,8 +3,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { ArrowUpRight, Check, Medal, Plus, Trash2, X } from "lucide-react";
 import type { PersonAward } from "../domain/types";
 import { safeUrl } from "../domain";
-import { archiveResourceUrl } from "../domain/archive-context.ts";
-import { scopedArchivePath } from "../domain/archive-context.ts";
+import { archiveResourceUrl, scopedArchivePath } from "../data/archive-context.ts";
 import { archiveDocumentPath } from "../domain/archive-routes.ts";
 import { CitationSourcesEditor } from "./union-sources-editor.tsx";
 import { DocumentSourcePicker } from "./document-source-picker.tsx";
@@ -472,7 +471,7 @@ export function AwardsEditor({
               <span>
                 {definition.name}
                 <br />
-                <small>{definition.countryName}</small>
+                <small>{definition.countryName}{definition.imageStatus === "illustration" && " · Условная эмблема"}</small>
               </span>
             </div>
           )}
@@ -734,7 +733,9 @@ export function PersonAwards({ awards }: { awards?: PersonAward[] }) {
               rel="noopener noreferrer"
               {...externalLinkAttributes(active.visualImage.sourcePage)}
             >
-              Изображение: {active.visualImage.author || "Wikimedia Commons"} · {active.visualImage.license}
+              {active.definition?.imageStatus === "illustration"
+                ? "Условная эмблема · Источник сведений о звании"
+                : <>Изображение: {active.visualImage.author || "Wikimedia Commons"} · {active.visualImage.license}</>}
               <ArrowUpRight size={12} aria-hidden="true" />
             </a>
           )}

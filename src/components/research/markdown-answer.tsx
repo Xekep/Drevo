@@ -18,8 +18,8 @@ import {
   type ResearchAnswerReference,
 } from "../../domain/research-answer.ts";
 import { normalizeResearchMath } from "../../domain/research-math.ts";
-import { archiveResourceUrl } from "../../domain/archive-context.ts";
-import { scopedArchivePath } from "../../domain/archive-context.ts";
+import { archiveResourceUrl } from "../../data/archive-context.ts";
+import { scopedArchivePath } from "../../data/archive-context.ts";
 
 export type ResearchMessage = {
   role: "user" | "assistant";

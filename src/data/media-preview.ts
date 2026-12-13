@@ -1,6 +1,6 @@
 import { archiveContextAt, archiveResourceUrl, memberPreviewAt } from "./archive-context.ts";
 
-/** Оригинал остаётся по прежнему URL. Внешние ссылки и анимации не преобразуем. */
+/** Оригинал сохраняет URL своей вкладки. Внешние ссылки и анимации не преобразуем. */
 export const mediaPreview = (
   url: string | undefined,
   variant: "tiny" | "avatar" | "thumb" | "display" | "print" = "thumb",

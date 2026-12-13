@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import type { CommentAttachment } from "../../shared/person-discussion";
-import { archiveResourceUrl } from "../../domain/archive-context";
+import { archiveResourceUrl } from "../../data/archive-context";
 import { usePhotoSwipe } from "../use-photo-swipe";
 import { MemberPreviewExit } from "../member-preview-exit";
 

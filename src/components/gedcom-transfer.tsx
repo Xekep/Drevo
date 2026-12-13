@@ -1,4 +1,4 @@
-import { archiveResourceUrl } from "../domain/archive-context.ts";
+import { archiveResourceUrl } from "../data/archive-context.ts";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import type { Family } from "../domain";

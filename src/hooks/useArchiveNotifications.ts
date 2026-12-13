@@ -5,7 +5,7 @@ import {
   readNotificationSoundPreference,
   writeNotificationSoundPreference,
 } from "../data/notification-sound.ts";
-import { archiveResourceUrl } from "../domain/archive-context.ts";
+import { archiveResourceUrl } from "../data/archive-context.ts";
 import {
   combineNotificationPages,
   notificationArrival,

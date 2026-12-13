@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, useCallback, type ReactNode } from "react";
-import { archiveResourceUrl } from "../../domain/archive-context.ts";
+import { archiveResourceUrl } from "../../data/archive-context.ts";
 import { TreePublicationStatuses } from "./tree-publication-statuses.ts";
 
 const PublicationStatuses = createContext<TreePublicationStatuses | null>(null);

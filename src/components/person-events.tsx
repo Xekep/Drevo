@@ -11,7 +11,7 @@ import { dateInputLabel, dateLabel, normalizeDateInput, safeUrl } from "../domai
 import { PersonDetailDialog } from "./person-detail-dialog";
 import { validateEvents } from "../domain/person-events";
 import { validateEventEvidence } from "../domain/validation";
-import { archiveResourceUrl, scopedArchivePath } from "../domain/archive-context.ts";
+import { archiveResourceUrl, scopedArchivePath } from "../data/archive-context.ts";
 import { archiveDocumentPath } from "../domain/archive-routes.ts";
 import { DocumentSourcePicker } from "./document-source-picker.tsx";
 import { CitationSourcesEditor } from "./union-sources-editor.tsx";
@@ -110,14 +110,14 @@ export function EventsEditor({
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<PersonEvent | null>(null);
-  const [resetEventIds, setResetEventIds] = useState<Set<string>>(() => new Set());
+  const [drafts, setDrafts] = useState<Partial<Record<PersonEvent["type"], PersonEvent>>>({});
   const events = editing ? storedEvents.some((item) => item.id === editing.id)
     ? storedEvents.map((item) => item.id === editing.id ? editing : item)
     : [...storedEvents, editing] : storedEvents;
   const onChange = (next: PersonEvent[]) => setEditing(next.find((item) => item.id === openId) || null);
   const close = () => {
     setEditing(null); setOpenId(null);
-    setResetEventIds((ids) => new Set([...ids].filter((id) => id !== openId)));
+    setDrafts({});
   };
   const apply = () => {
     if (!editing) return;
@@ -151,6 +151,14 @@ export function EventsEditor({
       : !["education", "marriage", "divorce"].includes(key));
   const shown = events.filter((event) => allowedTypes.some(([key]) => key === event.type));
   const profile = editing && eventProfiles[editing.type];
+  const lostDetails = [...new Set(Object.values(drafts).flatMap((draft) => {
+    if (!editing || !draft || draft.type === editing.type) return [];
+    return [draft.organization && "организация", draft.position && "должность",
+      draft.militaryUnit && "подразделение", draft.militaryRank && "звание",
+      draft.moveFrom && "место отправления",
+      retypeEvent(draft, editing.type).removedDetails && "источники, оценки или данные импорта"]
+      .filter(Boolean);
+  }))];
   const savedEnd = editing && storedEvents.find((item) => item.id === editing.id)?.endDate;
   const showPeriod = !!(profile?.end || savedEnd);
   const endField = editing && <HistoricalDateInput label={profile?.end || "Конец периода"}
@@ -236,10 +244,10 @@ export function EventsEditor({
                 value={event.type}
                 disabled={!canAssess && hasAssessment(event)}
                 onChange={(e) => {
-                  const changed = retypeEvent(event, e.target.value as PersonEvent["type"]);
-                  if (changed.removedDetails)
-                    setResetEventIds((ids) => new Set(ids).add(event.id));
-                  onChange(events.map((item) => item.id === event.id ? changed.event : item));
+                  const type = e.target.value as PersonEvent["type"];
+                  setDrafts({ ...drafts, [event.type]: event });
+                  // Restore a whole draft so that evidence stays with its original dates and place.
+                  setEditing(drafts[type] ?? retypeEvent(event, type).event);
                 }}
               >
                 {allowedTypes.map(([key, label]) => (
@@ -253,7 +261,7 @@ export function EventsEditor({
               <label>
                 Организация
                 <input maxLength={1000} value={event.organization || ""}
-                  placeholder="Название предприятия или учреждения"
+                  placeholder="Например, завод"
                   onChange={(change) => update(event.id, { organization: change.target.value || undefined })} />
               </label>
               <label>
@@ -276,7 +284,7 @@ export function EventsEditor({
                   onChange={(change) => update(event.id, { militaryRank: change.target.value || undefined })} />
               </label>
             </>}
-            {(resetEventIds.has(event.id) || saveTypeFirst(event)) && <p role="status">При смене типа из черновика сняты данные прежнего события: источники, оценки, другие значения или исходный тег GEDCOM. Сохраните новый тип, затем добавьте подходящие данные.</p>}
+            {(lostDetails.length > 0 || saveTypeFirst(event)) && <p role="status">При смене типа из черновика сняты данные прежнего события. При сохранении будут исключены {lostDetails.join(", ") || "источники"}. Чтобы вернуть их, выберите прежний тип до нажатия «Готово».</p>}
             {event.type === "other" && (
               <label>
                 Что произошло

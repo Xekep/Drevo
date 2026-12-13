@@ -32,5 +32,5 @@ export type AwardDefinition = {
   degrees?: AwardDegree[];
   tags: string[];
   image?: AwardImage;
-  imageStatus: "verified" | "pending-license-review";
+  imageStatus: "verified" | "pending-license-review" | "illustration";
 };

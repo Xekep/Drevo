@@ -53,6 +53,7 @@ yarn-error.log*
 
 /public/models/
 /public/awards/**/*.png
+!/public/awards/sus/veteran-labour.png
 
 # Generated verification reports
 /tests/.artifacts/

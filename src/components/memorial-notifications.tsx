@@ -5,7 +5,7 @@ import { browserTimeZone } from "../data/browser-time-zone.ts";
 import {
   archiveResourceUrl,
   scopedArchivePath,
-} from "../domain/archive-context.ts";
+} from "../data/archive-context.ts";
 import {
   memorialDateLabel,
   type MemorialDate,

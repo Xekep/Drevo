@@ -1,4 +1,4 @@
-import { archiveResourceUrl } from "../domain/archive-context.ts";
+import { archiveResourceUrl } from "./archive-context.ts";
 
 /** Keeps API requests in the archive opened in this tab. */
 export const archiveFetch: typeof fetch = (input, init) => {

@@ -5,12 +5,12 @@ import { PortraitImage } from "./portrait-image";
 import type { Family } from "../domain";
 import { photoCaption, photoLabel } from "../domain/photo-metadata";
 import { newestPhotos, photoAlbums } from "../domain/photo-albums";
-import { mediaPreview } from "../domain/media-preview";
+import { mediaPreview } from "../data/media-preview";
 import { LoadMore } from "./load-more";
 import { photoFileError } from "../domain/photo-upload";
 import { ArchiveLink } from "./archive-link";
 import { archiveTargetPath } from "../domain/archive-links";
-import { scopedArchivePath } from "../domain/archive-context";
+import { scopedArchivePath } from "../data/archive-context";
 import { archiveAlbumPath } from "../domain/archive-routes";
 import type {
   GalleryPage,

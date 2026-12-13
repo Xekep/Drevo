@@ -18,15 +18,17 @@ import {
   familyPlaces,
   parsePlaceCoordinates,
   placeKey,
+  placeSearch,
   type PlaceCandidate,
   type PlaceResult,
 } from "../domain/places";
+import { isArchiveOwner } from "../domain/access.ts";
 import { Avatar } from "./person-panel";
 import { portraitMarker, markerPeople } from "./map-portrait-marker";
 import { useDockSwipe } from "../hooks/useDockSwipe";
 import { useNarrowScreen } from "../hooks/useNarrowScreen";
 import { photoLabel } from "../domain/photo-metadata";
-import { mediaPreview } from "../domain/media-preview";
+import { mediaPreview } from "../data/media-preview";
 
 type Point = PlaceCandidate & {
   key: string;
@@ -231,8 +233,41 @@ export default function PlacesMap({
     [loading, setLoading] = useState(false),
     [limit, setLimit] = useState(50),
     [attempt, setAttempt] = useState(0);
+  const owner = isArchiveOwner(user);
+  const [external, setExternal] = useState<boolean | null>(owner ? null : true);
+  const [preferenceError, setPreferenceError] = useState("");
+  const [updating, setUpdating] = useState(false);
+  useEffect(() => {
+    if (!owner) return;
+    const controller = new AbortController();
+    void archiveFetch("/api/settings", { signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error();
+      const settings = await response.json();
+      if (!controller.signal.aborted) setExternal(settings.externalGeocoding !== false);
+    }).catch(() => {
+      if (!controller.signal.aborted) setPreferenceError("Не удалось прочитать настройки поиска мест");
+    });
+    return () => controller.abort();
+  }, [owner]);
+  async function changeExternal(enabled: boolean) {
+    setUpdating(true);
+    setPreferenceError("");
+    try {
+      const response = await archiveFetch("/api/settings", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ publicTree: false, publicAlbums: false, externalGeocoding: enabled }),
+      });
+      if (!response.ok) throw new Error();
+      setExternal((await response.json()).externalGeocoding !== false);
+      setResults({});
+      setLoading(false);
+      setErrors({});
+    } catch {
+      setPreferenceError("Не удалось сохранить настройку поиска мест");
+    } finally { setUpdating(false); }
+  }
   const [search, setSearch] = useState(""),
-    [candidates, setCandidates] = useState<PlaceCandidate[]>([]),
+    [candidates, setCandidates] = useState<PlaceCandidate[] | null>(null),
     [searching, setSearching] = useState(false),
     [searchNotice, setSearchNotice] = useState<string | null>(null),
     [error, setError] = useState(""),
@@ -249,6 +284,7 @@ export default function PlacesMap({
     resultRef.current = results;
   }, [results]);
   useEffect(() => {
+    if (!external || updating) return;
     let active = true;
     const controller = new AbortController();
     async function load() {
@@ -256,14 +292,17 @@ export default function PlacesMap({
       for (const place of places.slice(0, limit)) {
         if (!active) break;
         if (place.location || resultRef.current[place.key]) continue;
+        const query = placeSearch(place.name);
+        if (query.length < 2) continue;
         try {
           const response = await archiveFetch(
-            `/api/places/locate?q=${encodeURIComponent(place.name)}`,
+            `/api/places/locate?q=${encodeURIComponent(query)}`,
             { headers: { "X-Drevo-Map": "1" }, signal: controller.signal },
           );
           const result = await response.json();
           if (!response.ok)
             throw new Error(result.error || "Не удалось найти место");
+          if (active && result.disabled) { setExternal(false); break; }
           if (active) {
             resultRef.current = { ...resultRef.current, [place.key]: result };
             setResults(resultRef.current);
@@ -288,7 +327,7 @@ export default function PlacesMap({
       active = false;
       controller.abort();
     };
-  }, [places, limit, attempt]);
+  }, [places, limit, attempt, external, updating]);
   const points = useMemo(
     () =>
       places.flatMap((p) => {
@@ -320,8 +359,8 @@ export default function PlacesMap({
     setListOpen(true);
     setSidebarHidden(false);
     sidebar.current?.scrollTo({ top: 0 });
-    setCandidates([]);
-    setSearch(places.find((p) => p.key === id)?.name || "");
+    setCandidates(null);
+    setSearch(placeSearch(places.find((p) => p.key === id)?.name || ""));
     setSearchNotice(null);
     setError("");
     setSearching(false);
@@ -373,18 +412,22 @@ export default function PlacesMap({
     );
   }
   async function find() {
+    if (!external || !placeSearch(search)) return;
+    setCandidates([]);
+    setPicked(null);
     const id = ++request.current;
     setSearching(true);
     setSearchNotice("");
     setError("");
     try {
       const response = await archiveFetch(
-        `/api/places/locate?q=${encodeURIComponent(search.trim())}`,
+        `/api/places/locate?q=${encodeURIComponent(placeSearch(search))}`,
         { headers: { "X-Drevo-Map": "1" } },
       );
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       if (request.current === id) {
+        if (data.disabled) setExternal(false);
         setCandidates(data.candidates);
         setSearchNotice(data.notice || "");
         if (!data.candidates.length && !data.notice)
@@ -436,7 +479,10 @@ export default function PlacesMap({
           return updated;
         }),
       };
+      const id = ++request.current;
+      setSearching(false);
       await save(next);
+      if (request.current !== id) return;
       setPicking(false);
       setPicked(null);
       setCandidates([]);
@@ -508,7 +554,7 @@ export default function PlacesMap({
           <p className="places-count">
             {places.length} {plural(places.length, "место", "места", "мест")} ·{" "}
             {points.length} на карте
-            {loading ? " · ищем остальные…" : ""}
+            {external && loading ? " · ищем остальные…" : ""}
           </p>
           {!current ? (
             <>
@@ -517,6 +563,15 @@ export default function PlacesMap({
                 автоматически. Точки показывают населённые пункты и не
                 обозначают маршруты переездов.
               </p>
+              {owner && external !== null && <label className="places-provider">
+                <input type="checkbox" checked={updating ? !external : external} disabled={updating}
+                  onChange={(e) => void changeExternal(e.target.checked)} />
+                Внешний поиск мест для всего древа
+              </label>}
+              {preferenceError && <p role="alert">{preferenceError}</p>}
+              {external !== null && <p className="place-input-notice">{external
+                ? "Для поиска передаём названия населённых пунктов и регионов в Photon и Wikidata."
+                : "Внешний поиск отключён. Сохранённые точки остаются на карте."}</p>}
               {!places.length && (
                 <p>
                   Укажите место в карточке человека или фотографии — оно
@@ -539,6 +594,7 @@ export default function PlacesMap({
                             ? "Точка уточнена"
                             : results[p.key]?.automatic
                               ? "Найдено на карте"
+                              : !external || !placeSearch(p.name) ? "Укажите точку вручную"
                               : errors[p.key]
                                 ? "Поиск недоступен"
                                 : results[p.key]
@@ -550,7 +606,7 @@ export default function PlacesMap({
                   </li>
                 ))}
               </ul>
-              {places.length > limit && (
+              {external && places.length > limit && (
                 <button
                   disabled={loading}
                   onClick={() => setLimit((n) => n + 50)}
@@ -575,9 +631,9 @@ export default function PlacesMap({
               </button>
               <h2>{current.name}</h2>
               <p className="place-location-label">
-                {current.location?.label ||
-                  results[current.key]?.automatic?.label ||
-                  "Точка ещё не определена"}
+                {current.location
+                  ? current.location.label || [current.location.lat, current.location.lon].join(", ")
+                  : results[current.key]?.automatic?.label || "Точка ещё не определена"}
               </p>
               {results[current.key]?.automatic?.source && (
                 <a
@@ -638,51 +694,64 @@ export default function PlacesMap({
                 >
                   <summary>Уточнить точку</summary>
                   <p>
-                    Историческое название в карточках сохранится. Для поиска
-                    можно указать современное название и область.
+                    Название сохранится. Новая точка заменит координаты всех доступных вам для редактирования событий и фото с этим названием.
                   </p>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void find();
-                    }}
-                  >
-                    <label>
-                      Название для поиска
-                      <input
-                        value={search}
-                        maxLength={250}
-                        onChange={(e) => {
-                          setSearch(e.target.value);
-                          setSearchNotice("");
-                          setError("");
-                        }}
-                      />
-                    </label>
-                    <button
-                      disabled={searching || busy || search.trim().length < 2}
+                  {external && <>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void find();
+                      }}
                     >
-                      <Search size={16} />
-                      Найти
-                    </button>
-                  </form>
-                  {activeSearchNotice && (
-                    <p className="place-search-notice" role="status">
-                      {activeSearchNotice}
-                    </p>
-                  )}
-                  <ul className="map-candidates">
-                    {(candidates.length
-                      ? candidates
-                      : results[current.key]?.candidates || []
-                    ).map((c) => (
-                      <li key={`${c.lat}:${c.lon}`}>
-                        <button disabled={busy} onClick={() => void locate(c)}>
-                          {c.label}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                      <label>
+                        Название для поиска
+                        <input
+                          value={search}
+                          maxLength={250}
+                          onChange={(e) => {
+                            request.current++;
+                            setSearching(false);
+                            setCandidates([]);
+                            setPicked(null);
+                            setCoordinateText("");
+                            setManualCoordinates({ lat: "", lon: "" });
+                            setSearch(e.target.value);
+                            setSearchNotice("");
+                            setError("");
+                          }}
+                        />
+                      </label>
+                      <button
+                        disabled={searching || busy || placeSearch(search).length < 2}
+                      >
+                        <Search size={16} />
+                        Найти
+                      </button>
+                    </form>
+                    {placeSearch(search) !== search.trim() && <p className="place-input-notice">
+                      {placeSearch(search) ? "Для поиска передадим «" + placeSearch(search) + "»" : "Укажите населённый пункт без адреса"}
+                    </p>}
+                    {activeSearchNotice && (
+                      <p className="place-search-notice" role="status">
+                        {activeSearchNotice}
+                      </p>
+                    )}
+                    <ul className="map-candidates">
+                      {(candidates ?? results[current.key]?.candidates ?? []
+                      ).map((c) => (
+                        <li key={`${c.lat}:${c.lon}`}>
+                          <button disabled={busy} aria-pressed={picked === c} onClick={() => {
+                            setPicking(false);
+                            setPicked(c);
+                            setCoordinateText([c.lat, c.lon].join(", "));
+                            setError("");
+                          }}>
+                            {c.label}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>}
                   <button
                     disabled={busy}
                     onClick={() => {

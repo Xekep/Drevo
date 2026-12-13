@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Paperclip, X, FileText } from "lucide-react";
-import { archiveResourceUrl } from "../../domain/archive-context";
+import { archiveResourceUrl } from "../../data/archive-context";
 import {
   COMMENT_FILE_ACCEPT,
   MAX_COMMENT_FILES,

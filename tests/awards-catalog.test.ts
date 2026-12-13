@@ -200,3 +200,18 @@ test("точный awardDefinitionId сохраняет выбранную си�
   assert.equal(selected?.award.country, "RU");
   assert.equal(selected?.award.id, "ru-rosatom-veteran-nuclear-energy-industry");
 });
+
+test("звание СУС находится отдельно от государственной медали независимо от года", () => {
+  const title = "Ветеран труда Среднеуральского управления строительства";
+  for (const query of [title, "Ветеран труда СУС", "нагрудный знак Ветеран труда СУС"]) {
+    const entry = resolveAwardName(query, "1987")?.award;
+    assert.equal(entry?.name, title);
+    assert.equal(entry?.level, "organisation");
+    assert.equal(entry?.kind, "title");
+    assert.equal(entry?.imageStatus, "illustration");
+    assert.ok(entry?.image?.src);
+  }
+  assert.ok(searchAwards("СУС ветеран").some(item => item.name === title));
+  assert.equal(resolveAwardName(title, "2000")?.award.name, title);
+  assert.equal(resolveAwardName("Ветеран труда")?.award.id, "ussr-medal-veteran-labour");
+});

@@ -727,7 +727,7 @@
 .inspector-dock .archive-form select {
   font-size: var(--touch-field-font-size, 14px);
 }
-.inspector-dock .archive-form footer {
+.inspector-dock .archive-form > footer {
   position: sticky;
   bottom: 0;
   background: #fff;

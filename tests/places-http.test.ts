@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { openArchive } from "../src/server/database.ts";
 import type { createAuth } from "../src/server/auth.ts";
-import type { settingsStore } from "../src/server/settings.ts";
+import { settingsStore } from "../src/server/settings.ts";
 import {
   geocodingStore,
   type GeocodingStore,
@@ -121,5 +121,58 @@ test("closed geocoding store rejects further work", async () => {
     await assert.rejects(store.locate("Москва"), /остановлен/);
   } finally {
     db.close();
+  }
+});
+
+test("индекс мест учитывает допуск, ревизию и отключение внешнего поиска", async () => {
+  const archive = await openArchive(":memory:", { ...family, people: [
+    { ...family.people[0], birthPlace: "Москва, ул. Мира, дом 5" },
+    { ...family.people[0], id: "second", birthPlace: "Тула" },
+  ] });
+  const settings = await settingsStore(archive.db);
+  let reads = 0;
+  const read = archive.read;
+  archive.read = async () => { reads++; return read(); };
+  const user = { id: "user", role: "reader", personId: "person", approved: true,
+    treeAccess: "common_ancestors", branchRootIds: [] as string[] };
+  const auth = {
+    currentUser: () => user, canRead: () => true, canEdit: () => false,
+  } as unknown as Awaited<ReturnType<typeof createAuth>>;
+  const queries: string[] = [];
+  const handler = placesHttp({ archive, auth, visibility: settings,
+    geocoding: { async locate(query) {
+      queries.push(query);
+      if (query === "Тула") user.branchRootIds = [];
+      return { query, candidates: [] };
+    }, close() {} },
+  });
+  const server = createServer(async (req, res) => {
+    await handler(req, res, new URL(req.url!, "http://localhost"));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const locate = (q: string) => fetch("http://127.0.0.1:" + address.port +
+    "/api/places/locate?q=" + encodeURIComponent(q), { headers: { "X-Drevo-Map": "1" } });
+  try {
+    assert.equal((await locate("Москва, ул. Мира, дом 5")).status, 200);
+    assert.equal((await locate("Москва")).status, 200);
+    assert.equal((await locate("Тула")).status, 403);
+    assert.deepEqual(queries, ["Москва", "Москва"]);
+    assert.equal(reads, 1);
+    user.branchRootIds = ["second"];
+    assert.equal((await locate("Тула")).status, 403, "ветвь отозвана во время ожидания");
+    assert.deepEqual(queries, ["Москва", "Москва", "Тула"]);
+    const snapshot = await read();
+    snapshot.family.people[0].birthPlace = "Омск";
+    await archive.write(snapshot.family, snapshot.revision);
+    assert.equal((await locate("Москва")).status, 403);
+    assert.equal((await locate("Омск")).status, 200);
+    await settings.write({ publicTree: false, publicAlbums: false, externalGeocoding: false });
+    assert.equal((await (await locate("Омск")).json()).disabled, true);
+    assert.equal(queries.length, 4);
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await archive.close();
   }
 });

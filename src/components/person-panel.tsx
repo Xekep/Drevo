@@ -1,6 +1,6 @@
 import { externalLinkAttributes } from "../shared/external-links.ts";
 import { archiveFetch } from "../data/archive-fetch.ts";
-import { archiveResourceUrl, scopedArchivePath } from "../domain/archive-context.ts";
+import { archiveResourceUrl, scopedArchivePath } from "../data/archive-context.ts";
 import { archiveDocumentPath } from "../domain/archive-routes.ts";
 import { lazy, Suspense, useEffect, useState, useMemo, type ReactNode } from "react";
 import { usePersonEvidence } from "./use-person-evidence";
@@ -40,7 +40,7 @@ import { PersonAwards } from "./person-awards";
 import { PersonEvents } from "./person-events";
 import { PersonUnions } from "./person-unions";
 import { MemorialName } from "./memorial-name";
-import { mediaPreview } from "../domain/media-preview";
+import { mediaPreview } from "../data/media-preview";
 import { useDiscussionCount } from "./discussion/use-discussion-count";
 const PersonDiscussion = lazy(() => import("./person-discussion").then((module) => ({ default: module.PersonDiscussion })));
 const claimSummary = (claim: PersonValueClaim) =>

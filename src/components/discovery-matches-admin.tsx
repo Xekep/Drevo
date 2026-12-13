@@ -4,7 +4,7 @@ import { DiscoveryLinkedCardShare } from "./discovery-linked-card-share.tsx";
 import { DiscoveryBranchShare } from "./discovery-branch-share.tsx";
 import { adminMatchSourceAt, adminMatchTargetAt } from "../domain/archive-routes.ts";
 import { archiveTargetPath } from "../domain/archive-links.ts";
-import { scopedArchivePath } from "../domain/archive-context.ts";
+import { scopedArchivePath } from "../data/archive-context.ts";
 import type { Family } from "../domain/types.ts";
 import { PublishPersonDialog } from "./publish-person-dialog.tsx";
 import "../styles/discovery-matches-admin.css";

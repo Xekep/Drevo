@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpenText, Link2, Unlink } from "lucide-react";
 import { archiveFetch } from "../data/archive-fetch";
-import { scopedArchivePath } from "../domain/archive-context";
+import { scopedArchivePath } from "../data/archive-context";
 import { archiveDocumentPath } from "../domain/archive-routes";
 import type { ListedDocument } from "./documents-catalog";
 import "../styles/documents.css";

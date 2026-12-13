@@ -75,3 +75,63 @@ test("карта использует всю высоту, а список мо�
   }
   await page.screenshot({ path: info.outputPath("places-panel.png") });
 });
+
+test("настройка архива и предварительный выбор защищают координаты группы", async ({ page, isMobile }, info) => {
+  test.skip(isMobile, "Правка координат доступна на большом экране");
+  const { startServer } = await import("../../src/server/index.ts");
+  const app = await startServer(0, info.outputPath("places-preview.sqlite"), true);
+  try {
+    const { family, revision } = await app.archive.read();
+    const sample = e2eFamily(family);
+    sample.people[0].birthLocation = { place: "Москва", lat: 55.75, lon: 37.6 };
+    sample.people[1].birthLocation = { place: "Москва", lat: 55.8, lon: 37.8 };
+    sample.people[2].birthPlace = "Тула, ул. Мира, дом 3";
+    await app.archive.write(sample, revision);
+    const queries: string[] = [];
+    const delayed = Promise.withResolvers<void>();
+    await page.route("**/api/places/locate?*", async route => {
+      const query = new URL(route.request().url()).searchParams.get("q")!;
+      queries.push(query);
+      if (query === "Казань") await delayed.promise;
+      await route.fulfill({ json: { query, candidates: [{ name: query, label: query, lat: 56, lon: 38 }] } });
+    });
+    await page.route("**://tile.openstreetmap.org/**", route => route.abort());
+    const address = app.server.address();
+    if (!address || typeof address === "string") throw new Error("Нет адреса сервера");
+    await page.goto("http://127.0.0.1:" + address.port + "/places");
+    const toggle = page.getByRole("checkbox", { name: /Внешний поиск/ });
+    await expect(toggle).toBeChecked();
+    await expect.poll(() => queries).toEqual(["Тула"]);
+    await toggle.uncheck();
+    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toBeEnabled();
+    await page.reload();
+    await expect(toggle).not.toBeChecked();
+    expect(queries).toEqual(["Тула"]);
+    await toggle.check();
+    await expect(toggle).toBeChecked();
+    const sidebar = page.locator(".places-sidebar");
+    await sidebar.getByRole("button", { name: /Москва/ }).click();
+    await expect(sidebar.locator(".place-location-label")).toContainText("55.75, 37.6");
+    await sidebar.getByText("Уточнить точку").click();
+    const input = sidebar.getByLabel("Название для поиска");
+    await input.fill("Казань");
+    await sidebar.getByRole("button", { name: "Найти" }).click();
+    await expect.poll(() => queries.includes("Казань")).toBe(true);
+    await input.fill("Омск");
+    const response = page.waitForResponse(r => new URL(r.url()).searchParams.get("q") === "Казань");
+    delayed.resolve();
+    await response;
+    await expect(sidebar.locator(".map-candidates li")).toHaveCount(0);
+    await sidebar.getByRole("button", { name: "Найти" }).click();
+    await sidebar.getByRole("button", { name: "Омск" }).click();
+    await expect(sidebar.getByRole("button", { name: "Казань" })).toHaveCount(0);
+    expect((await app.archive.read()).family.people[0].birthLocation?.lat).toBe(55.75);
+    await sidebar.getByRole("button", { name: "Сохранить выбранную точку" }).click();
+    await expect.poll(async () => (await app.archive.read()).family.people.slice(0, 2)
+      .map(person => person.birthLocation?.lat)).toEqual([56, 56]);
+  } finally {
+    await page.close();
+    await app.close();
+  }
+});
