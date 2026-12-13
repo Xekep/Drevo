@@ -41,6 +41,7 @@ export type PersonEvent = {
     | "education"
     | "work"
     | "military"
+    | "rank"
     | "marriage"
     | "divorce"
     | "baptism"
@@ -74,6 +75,9 @@ export type PersonEvent = {
   position?: string;
   militaryUnit?: string;
   militaryRank?: string;
+  /** Самостоятельная запись о звании. Формулировка документа хранится в title. */
+  rankEra?: keyof typeof import("./rank-record.ts").rankEras;
+  rankStatus?: keyof typeof import("./rank-record.ts").rankStatuses;
   moveFrom?: string;
   sources?: Source[];
 };

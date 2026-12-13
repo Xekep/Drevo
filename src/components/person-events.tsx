@@ -1,4 +1,6 @@
 import { externalLinkAttributes } from "../shared/external-links.ts";
+import { RankFields } from "./military-rank";
+import { rankDetails } from "../domain/rank-record";
 import { useState } from "react";
 import { researchEvidenceAnchor } from "../domain/research-evidence";
 import { CalendarDays, GraduationCap, Plus, Trash2 } from "lucide-react";
@@ -21,6 +23,7 @@ type EventFormProfile = { date: string; end?: string; place: string };
 const eventProfiles: Record<PersonEvent["type"], EventFormProfile> = {
   residence: { date: "Дата", end: "Конец периода", place: "Место проживания" },
   work: { date: "Начало работы", end: "Окончание работы", place: "Населённый пункт или адрес" },
+  rank: { date: "Дата присвоения", place: "Место присвоения" },
   military: { date: "Начало службы", end: "Окончание службы", place: "Место службы" },
   education: { date: "Начало учёбы", end: "Окончание учёбы", place: "Место учёбы" },
   move: { date: "Дата переезда", place: "Куда переехал(а)" },
@@ -106,7 +109,7 @@ export function EventsEditor({
   canAssess: boolean;
   savedEvents?: PersonEvent[];
   onEditingChange?: (dirty: boolean) => void;
-  section?: "events" | "education" | "legacy-marriage";
+  section?: "rank" | "events" | "education" | "legacy-marriage";
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<PersonEvent | null>(null);
@@ -145,10 +148,13 @@ export function EventsEditor({
     .map((event) => [event.id, event.type]));
   const saveTypeFirst = (event: PersonEvent) =>
     citedSavedTypes.has(event.id) && citedSavedTypes.get(event.id) !== event.type;
+  const ranks = section === "rank";
+  const initialType = ranks ? "rank" : section === "education" ? "education" : "residence";
+  const Container = ranks ? "section" : "details";
   const allowedTypes = Object.entries(EVENT_NAMES).filter(([key]) =>
-    section === "education" ? key === "education" : section === "legacy-marriage"
+    ranks ? key === "rank" : section === "education" ? key === "education" : section === "legacy-marriage"
       ? key === "marriage" || key === "divorce"
-      : !["education", "marriage", "divorce"].includes(key));
+      : !["rank", "education", "marriage", "divorce"].includes(key));
   const shown = events.filter((event) => allowedTypes.some(([key]) => key === event.type));
   const profile = editing && eventProfiles[editing.type];
   const lostDetails = [...new Set(Object.values(drafts).flatMap((draft) => {
@@ -164,16 +170,26 @@ export function EventsEditor({
   const endField = editing && <HistoricalDateInput label={profile?.end || "Конец периода"}
     placeholder="Дата или год" date={editing.endDate} dateJulian={editing.endDateJulian} dateByzantine={editing.endDateByzantine}
     onChange={(value) => update(editing.id, { endDate: value.date, endDateJulian: value.dateJulian, endDateByzantine: value.dateByzantine })} />;
+  const add = () => {
+    const id = crypto.randomUUID();
+    setEditing({ id, type: initialType });
+    setOpenId(id);
+  };
   if (section === "legacy-marriage" && !shown.length) return null;
   const title = section === "education" ? "Образование" : section === "legacy-marriage"
     ? "Прежние записи о браке" : "События жизни";
   return (
-    <details className={`form-details ${section === "events" ? "event-editor" : `${section}-editor`}`}>
-      <summary>
+    <Container className={ranks ? "rank-editor" : `form-details ${section === "events" ? "event-editor" : `${section}-editor`}`}>
+      {ranks ? <div className="award-editor-head">
+        <span className="award-editor-title">Звания{shown.length ? ` · ${shown.length}` : ""}</span>
+        <button type="button" className="award-editor-add" disabled={events.length >= 200} onClick={add}>
+          <Plus size={16} aria-hidden="true" />Добавить звание
+        </button>
+      </div> : <summary>
         {section === "education" ? <GraduationCap size={17} aria-hidden="true" />
           : <CalendarDays size={17} aria-hidden="true" />}
         {title}{shown.length ? ` · ${shown.length}` : ""}
-      </summary>
+      </summary>}
       {section === "legacy-marriage" && <p>Записи без указанного супруга сохранены. Даты конкретного союза укажите в разделе «Брак».</p>}
       {shown.map((event) => (
         <details
@@ -192,6 +208,7 @@ export function EventsEditor({
               <b>{event.title || (event.type === "work" && (event.organization || event.position)) || EVENT_NAMES[event.type]}</b>
               <small>
                 {[
+                  ranks && rankDetails(event, sex),
                   event.type === "work" && (event.organization || event.title) && event.position,
                   event.dateText ||
                     [
@@ -208,9 +225,9 @@ export function EventsEditor({
             </span>
           </summary>
           {openId === event.id && editing && profile && <PersonDetailDialog
-            title={section === "education" ? "Образование" : "Событие жизни"}
+            title={ranks ? "Воинское звание" : section === "education" ? "Образование" : "Событие жизни"}
             dirty={JSON.stringify(editing) !== JSON.stringify(storedEvents.find((item) => item.id === editing.id)
-              || { id: editing.id, type: section === "education" ? "education" : "residence" })}
+              || { id: editing.id, type: initialType })}
             onDirtyChange={onEditingChange}
             onClose={close} onApply={apply}>
           <div className="life-event-fields">
@@ -238,7 +255,9 @@ export function EventsEditor({
                   </button>
                 )}
             </>}
-            {section !== "education" && <label>
+            {ranks && <RankFields event={event} sex={sex} disabled={!canAssess && hasAssessment(event)}
+              update={(patch) => update(event.id, patch)} />}
+            {!ranks && section !== "education" && <label>
               Событие
               <select
                 value={event.type}
@@ -418,7 +437,7 @@ export function EventsEditor({
                     </select>
                   </label>
                 </>}
-                {event.type !== "other" && section !== "education" && (
+                {!ranks && event.type !== "other" && section !== "education" && (
                   <label>
                     Уточнение названия
                   <input
@@ -573,7 +592,7 @@ export function EventsEditor({
               disabled={!canAssess && hasAssessment(event)}
               onClick={() => { commitEvents(storedEvents.filter((e) => e.id !== event.id)); close(); }}
             >
-              <Trash2 size={14} /> {section === "education" ? "Убрать образование" : "Убрать событие"}
+              <Trash2 size={14} /> {ranks ? "Убрать звание" : section === "education" ? "Убрать образование" : "Убрать событие"}
             </button>}
             {!canAssess && hasAssessment(event) &&
               <small>Оценённое событие может удалить исследователь или администратор.</small>}
@@ -581,19 +600,15 @@ export function EventsEditor({
           </PersonDetailDialog>}
         </details>
       ))}
-      {section !== "legacy-marriage" && <button
+      {!ranks && section !== "legacy-marriage" && <button
         className="event-add"
         type="button"
         disabled={events.length >= 200}
-        onClick={() => {
-          const id = crypto.randomUUID();
-          setEditing({ id, type: section === "education" ? "education" : "residence" });
-          setOpenId(id);
-        }}
+        onClick={add}
       >
         <Plus size={15} /> {section === "education" ? "Добавить образование" : "Добавить событие"}
       </button>}
-    </details>
+    </Container>
   );
 }
 export function EventSourceList({ label, sources, canLoadDocuments }: {
@@ -639,6 +654,7 @@ export function PersonEvents({
             <div>
               <span className="event-label">{EVENT_NAMES[event.type]}</span>
               {event.title && <strong>{event.title}</strong>}
+              {event.type === "rank" && rankDetails(event, sex) && <p>{rankDetails(event, sex)}</p>}
               {event.type === "education" && event.educationField &&
                 <p>Направление: {event.educationField}</p>}
               {event.type === "education" && event.educationQualification &&

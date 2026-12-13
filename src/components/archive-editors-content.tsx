@@ -689,16 +689,18 @@ export function PersonEditor({
                 onChange={(e) => field("occupation", e.target.value)} />
             </label>
           </div>
-          {person && (
-            <div className="person-editor-portrait-awards">
-              <AwardsEditor
+          <div className="person-editor-portrait-awards">
+              {person && <AwardsEditor
                 awards={draft.awards || []}
                 personId={person.id}
                 isAdmin={isAdmin}
                 onChange={(awards) => field("awards", awards)}
-              />
-            </div>
-          )}
+              />}
+              <EventsEditor section="rank" sex={hintDraft.sex} events={draft.events || []}
+                onEditingChange={setDetailDirty} savedEvents={person?.events}
+                onChange={(events) => field("events", events)}
+                personId={person?.id} isAdmin={isAdmin} canAssess={canAssessArchiveEvidence(user)} />
+          </div>
         </div>
         <label className="check-field person-review-status">
           <input

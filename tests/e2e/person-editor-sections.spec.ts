@@ -724,3 +724,30 @@ test("для работы и военной службы показываютс�
   expect(events).toContainEqual(expect.objectContaining({ type: "military",
     militaryUnit: "544-й стрелковый полк", militaryRank: "Красноармеец" }));
 });
+
+test("звание из справочника сохраняется отдельно от наград и военной службы", async ({ page }, info) => {
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 750 });
+  const read = await editor(page);
+  const existing = read().people.find(p => p.id === "e2e-child")!.awards;
+  const form = page.locator(".person-editor-form");
+  await form.getByRole("button", { name: "Добавить звание" }).click();
+  const dialog = page.getByRole("dialog", { name: "Воинское звание", exact: true });
+  await dialog.getByLabel("Государство").selectOption("ussr");
+  await dialog.getByLabel("Звание или чин").fill("мл лейт мед");
+  const title = "Младший лейтенант медицинской службы";
+  await dialog.getByRole("button", { name: title, exact: true }).click();
+  await dialog.getByRole("combobox", {name: "Статус", exact: true }).selectOption("liable");
+  await dialog.getByLabel("Дата присвоения", { exact: true }).fill("1987");
+  await dialog.screenshot({ path: info.outputPath("rank.png") });
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+  await finishPersonDetail(page);
+  await form.locator(".rank-editor summary").filter({ hasText: title }).first().click();
+  await expect(dialog.getByLabel("Звание или чин")).toHaveValue(title);
+  await savePersonDetails(page);
+  await expect(page.locator(".rank-summary")).toContainText(title);
+  const person = read().people.find(p => p.id === "e2e-child")!;
+  expect(person.awards).toEqual(existing);
+  expect(person.events?.filter(e => e.type === "rank" || e.type === "military")).toEqual([
+    expect.objectContaining({ type: "rank", title, date: "1987", rankStatus: "liable", rankEra: "ussr" }),
+  ]);
+});

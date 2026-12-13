@@ -36,6 +36,7 @@ import { collectPersonSources, repositorySummary } from "../domain/person-source
 import { PortraitPlaceholder } from "./portrait-placeholder";
 import { PortraitImage } from "./portrait-image";
 import { BiographyText } from "./biography-text";
+import { RankSummary } from "./rank-summary";
 import { PersonAwards } from "./person-awards";
 import { PersonEvents } from "./person-events";
 import { PersonUnions } from "./person-unions";
@@ -302,6 +303,7 @@ export function PersonPanel({
           </p>
         )}
         <PersonAwards awards={person.awards} />
+        <RankSummary person={person} />
       </div>
       {suggestions}
       <div

@@ -1,3 +1,4 @@
+import { rankEras, rankStatuses } from "./rank-record.ts";
 import type {
   Family,
   Person,
@@ -791,16 +792,19 @@ export function importGedcom(text: string, namespace: string): GenealogyImport {
         const raw = JSON.parse(detailsText) as Record<string, unknown>;
         if (!raw || typeof raw !== "object" || Array.isArray(raw))
           throw new Error("invalid detail object");
-        if (n.tag === "EVEN" && ["education", "work", "military", "move"].includes(String(raw.type)))
+        if (n.tag === "EVEN" && ["education", "work", "military", "rank", "move"].includes(String(raw.type)))
           restoredType = raw.type as PersonEvent["type"];
         const supported = restoredType === "education"
           ? ["educationField", "educationQualification", "educationStatus"]
           : restoredType === "work" ? ["organization", "position"]
           : restoredType === "military" ? ["militaryUnit", "militaryRank"]
+          : restoredType === "rank" ? ["rankEra", "rankStatus"]
           : restoredType === "move" ? ["moveFrom"] : [];
         for (const key of supported) {
           const data = raw[key];
           if (typeof data !== "string" || data.length > 1000) continue;
+          if ((key === "rankEra" && !Object.hasOwn(rankEras, data)) ||
+              (key === "rankStatus" && !Object.hasOwn(rankStatuses, data))) continue;
           if (key === "educationStatus" && !["completed", "ongoing", "unfinished"].includes(data))
             continue;
           (details as Record<string, unknown>)[key] = data;
@@ -2308,11 +2312,11 @@ export function exportGedcom(
       if (e.description) emit(2, "NOTE", e.description);
       const fields = Object.fromEntries(
         (["educationField", "educationQualification", "educationStatus",
-          "organization", "position", "militaryUnit", "militaryRank", "moveFrom"] as const)
+          "organization", "position", "militaryUnit", "militaryRank", "rankEra", "rankStatus", "moveFrom"] as const)
           .filter((key) => e[key] !== undefined)
           .map((key) => [key, e[key]]),
       );
-      if (Object.keys(fields).length)
+      if (e.type === "rank" || Object.keys(fields).length)
         emit(2, "_DREVO_EVENT_DETAILS", JSON.stringify({ type: e.type, ...fields }));
       for (const index of eventObjects.get(JSON.stringify([p.id, e.id])) || [])
         emit(2, "OBJE", `@M${index}@`, true);

@@ -111,6 +111,8 @@ export function sharedFamily(
           position: event.position,
           militaryUnit: event.militaryUnit,
           militaryRank: event.militaryRank,
+          rankEra: event.rankEra,
+          rankStatus: event.rankStatus,
           moveFrom: event.moveFrom,
           sources: event.sources?.map(publicSource),
           dateClaim: event.dateClaim && { value: event.dateClaim.value,
