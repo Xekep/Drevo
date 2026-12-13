@@ -679,6 +679,9 @@ export function initializeArchiveSchema(db: DatabaseSync) {
       throw error;
     }
   }
+  if (!tableHasColumn(db, "tree_settings", "external_geocoding"))
+    db.exec("ALTER TABLE tree_settings ADD COLUMN external_geocoding INTEGER NOT NULL DEFAULT 1 CHECK(external_geocoding IN (0,1))");
+
   // Independent additive migration; the family-union schema owns v19.
   db.exec(`CREATE TABLE IF NOT EXISTS source_catalog (
     id TEXT PRIMARY KEY,

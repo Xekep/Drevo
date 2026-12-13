@@ -5,7 +5,7 @@ import { isFragmentThreshold } from "../domain/tree-fragment.ts";
 import {
   currentArchiveContext,
   memberPreviewAt,
-} from "../domain/archive-context.ts";
+} from "../data/archive-context.ts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   validateFamily,

@@ -33,40 +33,40 @@ export function PersonLifeEditor({
   useEffect(() => () => onEditingChange(false), [onEditingChange]);
   return (
     <>
-      <details
-        className="form-details person-life-editor"
-        onToggle={(event) => setOpened(event.currentTarget.open)}
-      >
-        <summary>
-          <BookOpen size={17} aria-hidden="true" />
-          <span>Жизнь и занятия</span>
-          <button
-            type="button"
-            className="person-life-expand"
-            aria-label="Открыть жизнь и занятия в отдельном окне"
-            title="Открыть в отдельном окне"
-            aria-haspopup="dialog"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              const value = { occupation, biography };
-              setEditing({ baseline: value, value });
-            }}
-          >
-            <Maximize2 size={14} aria-hidden="true" />
-          </button>
-        </summary>
-        {children}
-        {opened && (
-          <div className="person-life-history">
-            <span>История человека</span>
-            <BiographyEditor
-              value={biography}
-              onChange={(value) => onChange({ occupation, biography: value })}
-            />
-          </div>
-        )}
-      </details>
+      <div className="person-life-section">
+        <details
+          className="form-details person-life-editor"
+          onToggle={(event) => setOpened(event.currentTarget.open)}
+        >
+          <summary>
+            <BookOpen size={17} aria-hidden="true" />
+            <span>Жизнь и занятия</span>
+          </summary>
+          {children}
+          {opened && (
+            <div className="person-life-history">
+              <span>История человека</span>
+              <BiographyEditor
+                value={biography}
+                onChange={(value) => onChange({ occupation, biography: value })}
+              />
+            </div>
+          )}
+        </details>
+        <button
+          type="button"
+          className="person-life-expand"
+          aria-label="Открыть жизнь и занятия в отдельном окне"
+          title="Открыть в отдельном окне"
+          aria-haspopup="dialog"
+          onClick={() => {
+            const value = { occupation, biography };
+            setEditing({ baseline: value, value });
+          }}
+        >
+          <Maximize2 size={14} aria-hidden="true" />
+        </button>
+      </div>
       {editing && (
         <PersonDetailDialog
           title="Жизнь и занятия"

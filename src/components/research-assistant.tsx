@@ -16,7 +16,7 @@ import {
   useResearchAttachments,
   encodeResearchFiles,
 } from "./research/use-research-attachments";
-import { archiveResourceUrl } from "../domain/archive-context.ts";
+import { archiveResourceUrl } from "../data/archive-context.ts";
 import type { GeneratedResearchFileMeta, ResearchResult, ResearchTreeViewContext, UiAction } from "../shared/research-protocol.ts";
 import type { TreeOptimizationGoal } from "../domain/optimize-tree-layout.ts";
 import { browserTimeZone } from "../data/browser-time-zone";

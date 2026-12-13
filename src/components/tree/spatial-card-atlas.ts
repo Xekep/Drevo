@@ -1,7 +1,7 @@
 import { CanvasTexture, LinearFilter, SRGBColorSpace } from "three";
 import { safeUrl } from "../../domain/dates.ts";
 import type { Person } from "../../domain/types.ts";
-import { mediaPreview } from "../../domain/media-preview.ts";
+import { mediaPreview } from "../../data/media-preview.ts";
 import { portraitLoadTimeoutMs } from "../portrait-retry.ts";
 
 const SPATIAL_ATLAS_SIDE = 2048;

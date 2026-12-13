@@ -32,7 +32,7 @@ import { archivePaths, type ArchiveView } from "../domain/archive-routes";
 import {
   memberPreviewAt,
   scopedArchivePath,
-} from "../domain/archive-context.ts";
+} from "../data/archive-context.ts";
 import { clearLayoutStorage } from "./tree/layout-storage";
 import { TreeSearch } from "./tree-search";
 export type { ArchiveView } from "../domain/archive-routes";

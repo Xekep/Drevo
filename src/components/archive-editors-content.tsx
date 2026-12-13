@@ -56,7 +56,7 @@ import { SiblingSuggestions } from "./sibling-suggestions";
 import { PortraitCropper } from "./portrait-cropper";
 import type { PortraitRegion } from "../domain/portrait-crop";
 import { photoLabel } from "../domain/photo-metadata";
-import { mediaPreview } from "../domain/media-preview";
+import { mediaPreview } from "../data/media-preview";
 import { applyPersonDraft, rebasePersonDraft } from "../domain/person-draft";
 import { normalizePersonText } from "../domain/person-text.ts";
 import { preserveBirthSurnameClaim, preserveOccupationClaim } from "../domain/person-fact-alternatives";

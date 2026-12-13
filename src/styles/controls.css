@@ -174,11 +174,11 @@ textarea::placeholder {
 .person-editor-form .person-delete-section .danger-action {
   margin-top: 12px;
 }
-.person-editor-form > .form-details {
+:is(.person-editor-form, .person-life-section) > .form-details {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
-.person-editor-form > .form-details > summary {
+:is(.person-editor-form, .person-life-section) > .form-details > summary {
   padding-block: 4px;
 }
 .person-editor-form .source-editor {

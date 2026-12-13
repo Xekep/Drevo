@@ -1,5 +1,5 @@
 import { archiveFetch } from "../../data/archive-fetch.ts";
-import { mediaPreview } from "../../domain/media-preview.ts";
+import { mediaPreview } from "../../data/media-preview.ts";
 
 /** Cached 1024px centre crops avoid downloading/decoding full-size local photos.
  * At most four jobs; repeated people/photos share one encoded portrait per export.

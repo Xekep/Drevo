@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { mediaPreview } from "../../domain/media-preview";
+import { mediaPreview } from "../../data/media-preview";
 import { photoLabel } from "../../domain/photo-metadata";
 import type { ArchivePhoto } from "../../domain/types";
 import { createLiquidGlassRenderer } from "./liquid-glass-renderer";

@@ -1,7 +1,7 @@
 import { archiveFetch } from "../data/archive-fetch.ts";
 import { useRef, useState } from "react";
 import type { PlaceLocation } from "../domain/types";
-import type { PlaceResult } from "../domain/places";
+import { placeSearch, type PlaceResult } from "../domain/places";
 
 export function PlaceField({
   label,
@@ -20,17 +20,24 @@ export function PlaceField({
   const sequence = useRef(0);
   async function locate() {
     if (value.trim().length < 2) return;
+    const query = placeSearch(value);
+    if (query.length < 2) {
+      setNotice("Адрес сохранится. Укажите точку вручную в разделе «Места».");
+      return;
+    }
     const request = ++sequence.current;
     setNotice("Ищем место на карте…");
     try {
       const response = await archiveFetch(
-        `/api/places/locate?q=${encodeURIComponent(value.trim())}`,
+        `/api/places/locate?q=${encodeURIComponent(query)}`,
         { headers: { "X-Drevo-Map": "1" } },
       );
       if (!response.ok) throw new Error();
       const result: PlaceResult = await response.json();
       if (request !== sequence.current) return;
-      if (result.automatic) {
+      if (result.disabled) {
+        setNotice(result.notice || "Внешний поиск мест отключён");
+      } else if (result.automatic) {
         onLocation?.({ place: value.trim(), ...result.automatic });
         setNotice(
           `На карте: ${result.automatic.label}. Историческое название сохранится.`,

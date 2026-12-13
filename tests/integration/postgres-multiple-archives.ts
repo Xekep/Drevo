@@ -57,3 +57,12 @@ test("ownership migration permits explicit staff trees, keeps registration idemp
   assert.equal((await first.query("SELECT archive_id FROM archive_owners WHERE user_id='relative'")).rowCount, 3);
   assert.equal((await provision(first, "admin", "tree-admin-extra", true)).created, true);
 });
+
+test("внешний поиск мест отключается отдельно для каждого архива", async t => {
+  const { first } = await fixture(t);
+  await first.query("INSERT INTO archive_tree_settings(archive_id,reverse_timeline) VALUES('tree-a',false),('tree-b',false) ON CONFLICT DO NOTHING");
+  await first.query("UPDATE archive_tree_settings SET external_geocoding=false WHERE archive_id='tree-a'");
+  await first.query(readFileSync(new URL("../../ops/postgres/116_archive_geocoding.sql", import.meta.url), "utf8"));
+  const { rows } = await first.query("SELECT external_geocoding FROM archive_tree_settings WHERE archive_id IN ('tree-a','tree-b') ORDER BY archive_id");
+  assert.deepEqual(rows, [{ external_geocoding: false }, { external_geocoding: true }]);
+});

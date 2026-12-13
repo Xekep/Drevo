@@ -6,7 +6,7 @@ import {
   memberPreviewAt,
   memberPreviewPath,
   scopedArchivePath,
-} from "../src/domain/archive-context.ts";
+} from "../src/data/archive-context.ts";
 import { archiveViewAt } from "../src/domain/archive-routes.ts";
 import { archiveTargetAt } from "../src/domain/archive-links.ts";
 

@@ -27,7 +27,7 @@ import {
   archiveResourceUrl,
   currentArchiveContext,
   scopedArchivePath,
-} from "../domain/archive-context.ts";
+} from "../data/archive-context.ts";
 import "../styles/account.css";
 import { LoginButtons } from "./login-buttons";
 import { AccountAiHistory } from "./account-ai-history";

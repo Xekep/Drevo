@@ -1,5 +1,5 @@
 import { archiveFetch } from "../data/archive-fetch.ts";
-import { archiveResourceUrl } from "../domain/archive-context.ts";
+import { archiveResourceUrl } from "../data/archive-context.ts";
 import { useRef, useState } from "react";
 import { FileUp, RotateCcw } from "lucide-react";
 import type { RestorePreview } from "../shared/backup-management";

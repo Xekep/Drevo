@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pencil, Send, Trash2 } from "lucide-react";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { archiveTargetPath } from "../domain/archive-links";
-import { scopedArchivePath } from "../domain/archive-context";
+import { scopedArchivePath } from "../data/archive-context";
 import {
   MAX_COMMENT_LENGTH,
   type PersonComment as Comment,

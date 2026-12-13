@@ -1,5 +1,5 @@
 import { FileText, Download } from "lucide-react";
-import { archiveResourceUrl } from "../../domain/archive-context";
+import { archiveResourceUrl } from "../../data/archive-context";
 import type { CommentAttachment } from "../../shared/person-discussion";
 import { attachmentSize } from "./attachment-composer";
 

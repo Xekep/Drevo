@@ -51,8 +51,8 @@ import {
   type TreeMode,
   type TreeColorScheme,
 } from "../../domain";
-import { currentArchiveContext } from "../../domain/archive-context.ts";
-import { mediaPreview } from "../../domain/media-preview.ts";
+import { currentArchiveContext } from "../../data/archive-context.ts";
+import { mediaPreview } from "../../data/media-preview.ts";
 import { familyNeighbors } from "../../domain/family-neighborhood.ts";
 import { assistantProjectionPeople, assistantVisiblePeople, type AssistantTreeFilter } from "../../domain/research-tree-view.ts";
 import type { ResearchTreeViewContext } from "../../shared/research-protocol.ts";

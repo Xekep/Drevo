@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Link2 } from "lucide-react";
 import { archiveTargetPath, type ArchiveTarget } from "../domain/archive-links";
-import { scopedArchivePath } from "../domain/archive-context.ts";
+import { scopedArchivePath } from "../data/archive-context.ts";
 
 export function CopyArchiveLink({
   target,

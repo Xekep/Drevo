@@ -7,7 +7,7 @@ import {
   type PortraitRegion,
 } from "../domain/portrait-crop";
 import { RotateCcw } from "lucide-react";
-import { archiveResourceUrl } from "../domain/archive-context.ts";
+import { archiveResourceUrl } from "../data/archive-context.ts";
 
 export function PortraitCropper({
   src,

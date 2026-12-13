@@ -240,3 +240,24 @@ test("renaming a custom award requires a choice without saving on cancel", async
   expect(fixture.writes()).toBe(0);
   expect(fixture.read().name).toBe("Именная награда");
 });
+
+test("почётное звание СУС можно выбрать, сохранить и открыть в карточке", async ({ page }) => {
+  const fixture = await isolatedAward(page);
+  await page.goto("/tree");
+  await page.getByTestId("rf__node-e2e-child").locator(".flow-person-content").click();
+  await page.locator(".inspector-person-actions .person-edit-button").click();
+  const editor = page.locator(".person-editor-portrait-awards");
+  await editor.getByRole("button", { name: "Добавить награду" }).click();
+  await editor.getByLabel("Год", { exact: true }).fill("1987");
+  await editor.getByRole("combobox", { name: "Название" }).fill("Ветеран труда СУС");
+  const name = "Ветеран труда Среднеуральского управления строительства";
+  await editor.getByRole("option", { name: new RegExp(name) }).click();
+  await editor.locator(".award-inline-actions").getByRole("button", { name: "Добавить", exact: true }).click();
+  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await expect.poll(() => fixture.readAwards()[1]?.awardDefinitionId).toBe("sus-title-veteran-labour");
+  expect(fixture.readAwards()[1]).toMatchObject({ name, year: "1987" });
+  const title = page.getByRole("button", { name: new RegExp(name) });
+  await expect(title.locator('img[src="/awards/sus/veteran-labour.png"]')).toBeVisible();
+  await title.click();
+  await expect(page.getByText(/Условная эмблема/)).toBeVisible();
+});

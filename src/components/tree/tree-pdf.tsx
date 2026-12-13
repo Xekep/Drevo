@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { safeUrl } from "../../domain";
-import { archiveResourceUrl } from "../../domain/archive-context.ts";
+import { archiveResourceUrl } from "../../data/archive-context.ts";
 import {
   ReactFlow,
   ReactFlowProvider,

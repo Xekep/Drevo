@@ -7,7 +7,7 @@ import { validPersonSource } from "../domain/validation";
 import {
   archiveResourceUrl,
   scopedArchivePath,
-} from "../domain/archive-context";
+} from "../data/archive-context";
 import { archiveDocumentPath } from "../domain/archive-routes";
 import { sourceCitation } from "../shared/source-catalog";
 import { CatalogPicker } from "./union-sources-editor";

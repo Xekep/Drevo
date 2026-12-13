@@ -1,5 +1,5 @@
 import { ancestorFanSlots, fullName, years, resolvedSex, safeUrl, type Family, type Person } from "../../domain";
-import { mediaPreview } from "../../domain/media-preview.ts";
+import { mediaPreview } from "../../data/media-preview.ts";
 import { drawPortraitCameo } from "../portrait-cameo.ts";
 import type { PersonNodeType } from "./person-node.tsx";
 import type { Viewport } from "@xyflow/react";

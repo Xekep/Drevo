@@ -1,5 +1,5 @@
 import { archiveFetch } from "../data/archive-fetch.ts";
-import { archiveResourceUrl } from "../domain/archive-context.ts";
+import { archiveResourceUrl } from "../data/archive-context.ts";
 import { useEffect, useState } from "react";
 import {
   DatabaseBackup,

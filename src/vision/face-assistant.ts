@@ -1,5 +1,5 @@
 import { archiveFetch } from "../data/archive-fetch.ts";
-import { archiveResourceUrl } from "../domain/archive-context.ts";
+import { archiveResourceUrl } from "../data/archive-context.ts";
 type FaceRect = { x: number; y: number; width: number; height: number };
 type FaceSample = { box: FaceRect; descriptor: number[] };
 function containsFace(tag: FaceRect, face: FaceRect) {

@@ -698,6 +698,13 @@ test("для работы и военной службы показываютс�
   expect(Math.abs(right!.y - left!.y)).toBeLessThan(2);
   expect(right!.x).toBeGreaterThanOrEqual(left!.x + left!.width);
   await start.fill("2005");
+  const eventType = dialog.getByRole("combobox", { name: "Событие", exact: true });
+  await eventType.selectOption("other");
+  await expect(dialog.getByRole("status")).toContainText("организация, должность");
+  await eventType.selectOption("work");
+  await expect(dialog.getByLabel("Организация", { exact: true })).toHaveValue("Завод");
+  await expect(dialog.getByLabel("Должность / профессия")).toHaveValue("Инженер");
+  await expect(start).toHaveValue("2005");
   await finishPersonDetail(page);
   await form.locator(".event-editor .life-event-editor > summary").filter({ hasText: "Завод" }).click();
   await expect(start).toHaveValue("2005");

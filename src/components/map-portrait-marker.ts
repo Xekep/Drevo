@@ -1,5 +1,5 @@
 import { fullName, safeUrl, type Person, type ArchivePhoto } from "../domain";
-import { mediaPreview } from "../domain/media-preview";
+import { mediaPreview } from "../data/media-preview";
 
 /** Один человек может иметь несколько событий и исторических названий в одной точке. */
 export function markerPeople(people: Person[]) {

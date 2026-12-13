@@ -9,6 +9,24 @@ const RAW_AWARD_CATALOG: AwardDefinition[] = [
   ...RUSSIAN_STATE_AWARDS,
   ...RUSSIAN_DEPARTMENTAL_AWARDS,
   ...FOREIGN_AWARDS,
+  {
+    id: "sus-title-veteran-labour",
+    country: "SUS",
+    countryName: "СУС · Новоуральск",
+    kind: "title",
+    level: "organisation",
+    name: "Ветеран труда Среднеуральского управления строительства",
+    issuer: "Среднеуральское управление строительства",
+    description: "Почётное звание Среднеуральского управления строительства.",
+    aliases: ["Ветеран труда СУС", "Ветеран СУС", "Почётное звание «Ветеран труда Среднеуральского управления строительства»"],
+    tags: ["знак", "строитель", "Новоуральск", "Свердловск-44", "СУС"],
+    imageStatus: "illustration",
+    image: {
+      src: "/awards/sus/veteran-labour.png",
+      sourcePage: "https://pubsrv.uraic.ru/pressa/neiva/2014/neiva_53.pdf#page=2",
+      license: "Условная эмблема для Древа",
+    },
+  },
 ];
 
 export const AWARD_CATALOG: AwardDefinition[] = RAW_AWARD_CATALOG.map(withAwardVisual);
@@ -35,7 +53,7 @@ const AWARD_SYSTEM_YEAR_BOUNDS: Record<string, { from?: number; to?: number }> =
 
 export function normalizeAwardName(value: string) {
   return value
-    .normalize("NFKD")
+    .normalize("NFKC")
     .toLocaleLowerCase("ru-RU")
     .replace(/ё/g, "е")
     .replace(/[‐‑‒–—−]/g, "-")

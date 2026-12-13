@@ -5,7 +5,7 @@ import {
   type ArchiveView,
 } from "../domain/archive-routes";
 import { archiveTargetPath, type ArchiveTarget } from "../domain/archive-links";
-import { scopedArchivePath } from "../domain/archive-context.ts";
+import { scopedArchivePath } from "../data/archive-context.ts";
 
 function canonicalPath() {
   const path = window.location.pathname

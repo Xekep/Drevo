@@ -563,3 +563,14 @@ test("Photon failure with an empty Wikidata search is reported as partial lookup
     db.close();
   }
 });
+
+test("геокодер получает только название без почтовых реквизитов", () => {
+  for (const place of ["Москва, ул. Мира, дом 5", "Москва, улица Садовая", "Москва, 123456", "Москва, Ленина 14", "Москва, Ленина, 14"]) {
+    assert.equal(placeSearch(place), "Москва");
+  }
+  assert.equal(placeSearch("ул. Мира, 12, кв. 3"), "");
+  assert.equal(placeSearch("Россия, Свердловская область, Новоуральск, Ленина, 1"), "Россия, Свердловская область, Новоуральск");
+  assert.equal(placeSearch("Москва улица Садовая 5"), "");
+  assert.equal(placeSearch("Нижнее, Луганская область"), "Нижнее, Луганская область");
+  assert.equal(placeSearch("Свердловск-44"), "Свердловск-44");
+});

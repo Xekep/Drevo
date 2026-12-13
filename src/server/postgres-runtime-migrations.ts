@@ -495,4 +495,9 @@ export const postgresRuntimeMigrations: ReadonlyArray<
     "115_account_selected_archive.sql",
     { transaction: "schema" },
   ],
+  [
+    "SELECT 1 AS present FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='runtime_tree_settings' AND column_name='external_geocoding'",
+    "116_archive_geocoding.sql",
+    { transaction: "schema" },
+  ],
 ];

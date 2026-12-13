@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import { archiveFetch } from "../data/archive-fetch.ts";
-import { currentArchiveContext } from "../domain/archive-context.ts";
+import { currentArchiveContext } from "../data/archive-context.ts";
 import { isScopedUser } from "../domain/tree-access.ts";
 import { branchRootKey, type ArchiveUser, type GlobalRole } from "../domain/access.ts";
 import type { AccountSession } from "../shared/account-session.ts";
