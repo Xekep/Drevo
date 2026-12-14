@@ -143,7 +143,7 @@
   color: white;
   font-size: 12px;
 }
-.family-map-pin.selected .map-portrait {
+.family-map-pin.selected :is(.map-portrait, .map-photo-preview) {
   border-color: #4d7959;
   box-shadow:
     0 0 0 4px #537c6130,
@@ -442,17 +442,6 @@
   }
 }
 
-.places-provider {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  cursor: pointer;
-  min-height: 44px;
-}
-.places-provider input {
-  accent-color: #416b50;
-}
 .map-candidates button[aria-pressed="true"] {
   background: #e2eddf;
   border-color: #416b50;

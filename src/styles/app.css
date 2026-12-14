@@ -210,8 +210,7 @@ p {
   color: #6f7c73;
   font-size: 12px;
 }
-.private-tag i,
-.tiny-dot {
+.private-tag i {
   width: 5px;
   height: 5px;
   display: inline-block;
@@ -1534,13 +1533,10 @@ h1 {
   font-weight: 500;
   color: #687563;
 }
-.living-note {
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #58695b;
-  margin-bottom: 23px;
+.lifespan-title {
+  color: #536753;
+  font-size: 13px;
+  font-weight: 500;
 }
 .lifespan {
   margin-top: 5px;

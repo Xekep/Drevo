@@ -29,43 +29,6 @@
     padding: 12px 14px;
   }
 
-  .family-directory {
-    padding: 28px clamp(28px, 3vw, 48px) 56px;
-  }
-
-  .family-directory .gallery-heading {
-    margin-bottom: 20px;
-    padding-bottom: 18px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .family-directory .gallery-heading h1 {
-    margin: 6px 0 8px;
-  }
-
-  .family-directory .family-catalog {
-    grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
-    gap: 12px;
-  }
-
-  .family-directory .family-group {
-    padding: 12px 14px;
-    border-radius: 9px;
-    background: #fffefa;
-  }
-
-  .family-directory .family-person {
-    padding: 6px 0;
-  }
-
-  .family-directory .family-children {
-    margin: 6px 0 10px 14px;
-  }
-
-  .family-directory .family-children button {
-    padding: 5px 0;
-  }
-
   .insights-page {
     padding: 28px clamp(28px, 3vw, 48px) 56px;
   }
@@ -88,65 +51,4 @@
   .insights-heading h1 {
     font-size: 38px;
   }
-
-  .insight-fact {
-    min-height: 0;
-    padding: 17px;
-  }
-
-  .insights-card {
-    padding: 20px;
-  }
-}
-
-/* A little less decorative treatment lets photographs and family data lead. */
-.insights-page {
-  background: #f8f7f2;
-}
-
-.insight-fact,
-.insights-card {
-  box-shadow: none;
-  border-color: #dfe5dc;
-}
-
-.family-directory .family-group:hover {
-  border-color: #b9cbb9;
-}
-
-@media (max-width: 899px) {
-  .family-directory {
-    padding: 18px 12px 30px;
-  }
-
-  .family-directory .family-catalog {
-    gap: 12px;
-  }
-
-  .family-directory .family-group {
-    padding: 12px 14px;
-  }
-}
-.family-directory .family-catalog {
-  align-items: start;
-}
-.family-directory .family-person .person-avatar {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-}
-.family-directory .family-person small {
-  margin-top: 2px;
-}
-.family-directory .family-person {
-  padding: 6px 0;
-  gap: 10px;
-}
-.family-directory .family-children {
-  margin: 6px 0 10px 14px;
-  padding-left: 12px;
-}
-.family-directory .family-group > .full-button {
-  min-height: 44px;
-  padding: 8px 10px;
 }

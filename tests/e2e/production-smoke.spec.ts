@@ -1079,6 +1079,18 @@ test("интересные данные не превращаются в дли�
   await expect(page.locator(".secondary-facts")).toBeVisible();
 });
 
+test("график сводки открывает карточку, факты об одном человеке собраны вместе", async ({ page }, info) => {
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto("/insights");
+  const chart = page.locator(".life-overlap");
+  await expect(chart.getByRole("button")).toHaveCount(6);
+  await expect(page.locator(".insight-person")).toHaveCount(1);
+  await expect(page.locator(".insight-facts .insight-record")).toHaveCount(3);
+  expect(await page.locator(".insights-page").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+  await chart.getByRole("button", { name: /Тестов Иван Петрович/ }).click();
+  await expect(page.locator(".inspector-dock")).toContainText("Иван Петрович");
+});
+
 test("участники загружаются страницами и удаляются из списка", async ({
   page,
 }, testInfo) => {

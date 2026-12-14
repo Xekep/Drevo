@@ -579,7 +579,7 @@
   field-sizing: content;
   resize: vertical;
 }
-.rank-heading, .rank-heading button, .rank-summary summary, .rank-entry {
+.rank-heading, .rank-heading button, .rank-summary summary {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -607,21 +607,25 @@
 .person-detail-dialog .rank-options button { text-align: left; width: 100%; padding: 6px 10px; }
 .person-detail-dialog .rank-options button:is(:hover, :focus-visible) { background: #e7eee2; }
 .rank-summary {
-  width: fit-content;
   max-width: 100%;
-  margin: 10px auto 0;
-  padding: 0 12px;
-  border: 1px solid #dce4d6;
-  background: #f7f9f4;
-  border-radius: 12px;
+  margin: 12px auto 0;
   color: #334e3b;
+  text-align: center;
 }
-.rank-summary summary { list-style: none; min-height: 44px; cursor: pointer; }
+.rank-summary summary {
+  list-style: none;
+  min-height: 44px;
+  justify-content: center;
+  cursor: pointer;
+}
+.rank-summary summary:hover { color: #193927; }
+.rank-summary summary:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .rank-summary summary::-webkit-details-marker { display: none; }
+.rank-summary summary > svg { flex-shrink: 0; }
 .rank-summary details[open] summary > svg { transform: rotate(180deg); }
-.rank-summary details > .rank-entry { border-top: 1px solid #dce4d6; }
-.rank-entry { padding: 8px 0; text-align: left; overflow-wrap: anywhere; }
-.rank-entry svg { color: #816232; flex-shrink: 0; }
-.rank-summary .rank-entry strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.35; }
-.rank-entry small { display: block; font-size: 12px; color: #566753; margin-top: 2px; }
-.rank-entry small:empty { display: none; }
+.rank-summary details > .rank-entry { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.rank-summary .rank-entry { display: block; min-width: 0; overflow-wrap: anywhere; }
+.rank-summary .rank-entry strong { display: block; font-size: 14px; font-weight: 500; line-height: 1.4; }
+.rank-summary .rank-entry small, .rank-count { font-size: 13px; color: #526654; }
+.rank-summary .rank-entry small { display: block; margin-top: 3px; }
+.rank-summary .rank-entry small:empty { display: none; }

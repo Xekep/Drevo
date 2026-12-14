@@ -445,3 +445,42 @@ test("surname ranking prefers recorded masculine forms and preserves invariant n
     ],
   );
 });
+
+test("сводка показывает только пересекающиеся жизни и проверяет родство по обеим связям", () => {
+  const people = [
+    person("grand", "Владимир", "1940-01-01", 1, { sex: "m", death: "2020" }),
+    person("parent", "Мария", "1968", 2, { parents: ["grand"] }),
+    person("child", "Ольга", "1992-01-01", 3, { sex: "f", parents: ["parent"] }),
+    person("unknown", "Иван", "1920", 1, { deceased: true }),
+    person("unknownBirth", "Ирина", "", 3),
+  ];
+  const family: Family = { title: "Семья", description: "", demo: false, people };
+  const { overlap, facts } = analyzeFamilyInsights(family, 2026);
+  assert.ok(overlap);
+  assert.equal(overlap.year, 1992);
+  assert.equal(overlap.count, 3);
+  assert.equal(facts[overlap.factIndex].value, "3");
+  assert.deepEqual(overlap.rows.map(row => row.id), ["grand", "parent", "child"]);
+  assert.match(overlap.caption || "", /внучка Ольга/);
+  people[2].birth = "1992";
+  const partial = analyzeFamilyInsights(family, 2026).overlap;
+  assert.match(partial?.caption || "", /внучка Ольга — в 1992-м/);
+  people[1].parents = [];
+  assert.equal(analyzeFamilyInsights(family, 2026).overlap?.caption, undefined);
+  assert.equal(analyzeFamilyInsights({ ...family, people: people.slice(0, 1) }, 2026).overlap, undefined);
+});
+
+test("сводка ограничивает выборку, различает тёзок и не дорисовывает многовековую жизнь", () => {
+  const family: Family = { title: "Семья", description: "", demo: false, people: [
+    person("ancient", "Иван", "1710", 1),
+    ...Array.from({ length: 40 }, (_, i) => person(String(i), "Пётр", String(1950 + i), 2, { surname: "Семья" + i })),
+  ] };
+  const { overlap } = analyzeFamilyInsights(family, 2026);
+  assert.ok(overlap);
+  assert.equal(overlap.rows.length, 6);
+  assert.ok(overlap.rows.every(row => row.label === "Пётр С." && row.openEnded));
+  assert.equal(new Set(overlap.rows.map(row => row.birth)).size, 6);
+  assert.ok(overlap.rows.every(row => row.birth <= overlap.year && row.end >= overlap.year && row.id !== "ancient"));
+  assert.equal(overlap.rows[0].birth, 1950);
+  assert.equal(overlap.rows.at(-1)?.birth, 1989);
+});
