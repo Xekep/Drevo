@@ -37,17 +37,19 @@ export function portraitMarker(people: Person[], photos: ArchivePhoto[] = []) {
     }
     content.append(portrait);
   }
+  const portraitWidth = members.length ? 48 + (Math.min(3, members.length) - 1) * 16 : 0;
+  const photoWidth = photos.length ? 48 : 0;
   if (members.length > 1) {
     const count = document.createElement("span");
     count.className = "map-portrait-count";
+    if (photoWidth) count.style.right = `${photoWidth - 4}px`;
     count.textContent = String(members.length);
     content.append(count);
   }
-  const width = 48 + Math.max(0, Math.min(3, members.length) - 1) * 16;
   if (photos.length) {
     const preview = document.createElement("span");
     preview.className = "map-photo-preview";
-    preview.style.left = `${members.length ? width - 12 : 0}px`;
+    preview.style.left = `${portraitWidth + photoWidth / 2}px`;
     preview.title = `Фотографий: ${photos.length}`;
     const image = document.createElement("img");
     image.src = mediaPreview(safeUrl(photos[0].url)) || "";
@@ -60,6 +62,6 @@ export function portraitMarker(people: Person[], photos: ArchivePhoto[] = []) {
   }
   return {
     content,
-    width: photos.length && members.length ? width + 28 : width,
+    width: portraitWidth + photoWidth,
   };
 }

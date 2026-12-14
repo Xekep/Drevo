@@ -25,12 +25,8 @@ export function FamiliesCatalog({
     <section className="gallery-view family-directory">
       <div className="gallery-heading">
         <div>
-          <span className="section-label">РОДИТЕЛИ И ДЕТИ</span>
           <h1>Семьи</h1>
-          <p>
-            Здесь родственники объединены в семьи: родители и их дети. Один
-            человек может входить в несколько семей.
-          </p>
+          <p>Один человек может входить в несколько семей.</p>
         </div>
         <label className="family-search">
           Найти семью
@@ -43,17 +39,18 @@ export function FamiliesCatalog({
                 setQuery("");
               }
             }}
-            placeholder="Фамилия или имя"
+            type="search"
+            placeholder="Фамилия или имя…"
           />
         </label>
       </div>
       <div className="family-catalog">
         {groups.slice(0, limit).map((g) => (
           <article className="family-group" key={g.id}>
-            <div className="section-label">
+            <div className="sr-only">
               {g.parents.length === 1
-                ? "ИЗВЕСТНЫЙ РОДИТЕЛЬ"
-                : "РОДИТЕЛИ / СУПРУГИ"}
+                ? "Известный родитель"
+                : "Родители или супруги"}
             </div>
             {g.parents.map((p) => (
               <button
@@ -69,7 +66,9 @@ export function FamiliesCatalog({
               </button>
             ))}
             <div className="family-children">
-              <div className="section-label">ДЕТИ · {g.children.length}</div>
+              {g.children.length > 0 && <div className="family-children-label">
+                {g.children.length === 1 ? "Ребёнок" : "Дети (" + g.children.length + ")"}
+              </div>}
               {g.children.length ? (
                 g.children.map((p) => (
                   <button key={p.id} onClick={() => onPerson(p.id)}>
@@ -81,7 +80,7 @@ export function FamiliesCatalog({
               )}
             </div>
             <button
-              className="full-button"
+              className="family-reveal"
               onClick={() =>
                 onReveal(
                   [...g.parents, ...g.children].map((p) => p.id),

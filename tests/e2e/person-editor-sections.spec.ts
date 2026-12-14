@@ -745,6 +745,7 @@ test("звание из справочника сохраняется отдел
   await expect(dialog.getByLabel("Звание или чин")).toHaveValue(title);
   await savePersonDetails(page);
   await expect(page.locator(".rank-summary")).toContainText(title);
+  await expect(page.locator(".rank-summary summary, .rank-summary svg")).toHaveCount(0);
   const person = read().people.find(p => p.id === "e2e-child")!;
   expect(person.awards).toEqual(existing);
   expect(person.events?.filter(e => e.type === "rank" || e.type === "military")).toEqual([

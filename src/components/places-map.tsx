@@ -22,7 +22,6 @@ import {
   type PlaceCandidate,
   type PlaceResult,
 } from "../domain/places";
-import { isArchiveOwner } from "../domain/access.ts";
 import { Avatar } from "./person-panel";
 import { portraitMarker, markerPeople } from "./map-portrait-marker";
 import { useDockSwipe } from "../hooks/useDockSwipe";
@@ -159,7 +158,7 @@ function MapSurface({
         className="family-map-tiles"
         ref={host}
         role="region"
-        aria-label="Карта мест рождения и смерти. Сведения о людях доступны в списке мест."
+        aria-label="Места рождения, смерти и съёмки фотографий. Подробности доступны в списке мест."
       />
       <button
         className="map-fit"
@@ -233,39 +232,7 @@ export default function PlacesMap({
     [loading, setLoading] = useState(false),
     [limit, setLimit] = useState(50),
     [attempt, setAttempt] = useState(0);
-  const owner = isArchiveOwner(user);
-  const [external, setExternal] = useState<boolean | null>(owner ? null : true);
-  const [preferenceError, setPreferenceError] = useState("");
-  const [updating, setUpdating] = useState(false);
-  useEffect(() => {
-    if (!owner) return;
-    const controller = new AbortController();
-    void archiveFetch("/api/settings", { signal: controller.signal }).then(async response => {
-      if (!response.ok) throw new Error();
-      const settings = await response.json();
-      if (!controller.signal.aborted) setExternal(settings.externalGeocoding !== false);
-    }).catch(() => {
-      if (!controller.signal.aborted) setPreferenceError("Не удалось прочитать настройки поиска мест");
-    });
-    return () => controller.abort();
-  }, [owner]);
-  async function changeExternal(enabled: boolean) {
-    setUpdating(true);
-    setPreferenceError("");
-    try {
-      const response = await archiveFetch("/api/settings", {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ publicTree: false, publicAlbums: false, externalGeocoding: enabled }),
-      });
-      if (!response.ok) throw new Error();
-      setExternal((await response.json()).externalGeocoding !== false);
-      setResults({});
-      setLoading(false);
-      setErrors({});
-    } catch {
-      setPreferenceError("Не удалось сохранить настройку поиска мест");
-    } finally { setUpdating(false); }
-  }
+  const [external, setExternal] = useState(true);
   const [search, setSearch] = useState(""),
     [candidates, setCandidates] = useState<PlaceCandidate[] | null>(null),
     [searching, setSearching] = useState(false),
@@ -284,7 +251,7 @@ export default function PlacesMap({
     resultRef.current = results;
   }, [results]);
   useEffect(() => {
-    if (!external || updating) return;
+    if (!external) return;
     let active = true;
     const controller = new AbortController();
     async function load() {
@@ -327,7 +294,7 @@ export default function PlacesMap({
       active = false;
       controller.abort();
     };
-  }, [places, limit, attempt, external, updating]);
+  }, [places, limit, attempt, external]);
   const points = useMemo(
     () =>
       places.flatMap((p) => {
@@ -563,15 +530,9 @@ export default function PlacesMap({
                 автоматически. Точки показывают населённые пункты и не
                 обозначают маршруты переездов.
               </p>
-              {owner && external !== null && <label className="places-provider">
-                <input type="checkbox" checked={updating ? !external : external} disabled={updating}
-                  onChange={(e) => void changeExternal(e.target.checked)} />
-                Внешний поиск мест для всего древа
-              </label>}
-              {preferenceError && <p role="alert">{preferenceError}</p>}
-              {external !== null && <p className="place-input-notice">{external
+              <p className="place-input-notice">{external
                 ? "Для поиска передаём названия населённых пунктов и регионов в Photon и Wikidata."
-                : "Внешний поиск отключён. Сохранённые точки остаются на карте."}</p>}
+                : "Внешний поиск отключён. Сохранённые точки остаются на карте."}</p>
               {!places.length && (
                 <p>
                   Укажите место в карточке человека или фотографии — оно

@@ -36,6 +36,13 @@ type InsightGeneration = {
 
 export type FamilyInsights = {
   facts: InsightFact[];
+  overlap?: {
+    factIndex: number;
+    year: number;
+    count: number;
+    rows: { id: string; label: string; name: string; birth: number; end: number; openEnded: boolean }[];
+    caption?: string;
+  };
   warnings: ArchiveWarning[];
   completeness: InsightCompleteness[];
   generations: InsightGeneration[];
@@ -180,6 +187,10 @@ function uniqueSpousePairs(people: Person[]) {
   return [...pairs.values()];
 }
 
+function lifespanEnd(person: Person, currentYear: number) {
+  return hasRecordedDeath(person) ? yearOf(person.death) : currentYear;
+}
+
 function peakLiving(people: Person[], currentYear: number) {
   const totalDelta = new Map<number, number>(),
     generationDelta = new Map<number, Map<number, number>>();
@@ -194,10 +205,8 @@ function peakLiving(people: Person[], currentYear: number) {
   for (const person of people) {
     const birth = yearOf(person.birth);
     if (birth === null) continue;
-    const death = yearOf(person.death);
-    if (hasRecordedDeath(person) && death === null) continue;
-    const end = death ?? currentYear;
-    if (end < birth) continue;
+    const end = lifespanEnd(person, currentYear);
+    if (end === null || end < birth) continue;
     minYear = Math.min(minYear, birth);
     maxYear = Math.max(maxYear, end);
     add(birth, 1, person.generation);
@@ -261,6 +270,55 @@ function generationStats(people: Person[]): InsightGeneration[] {
     });
 }
 
+/** Выборка идёт по всему диапазону лет рождения, без передачи полного списка клиенту. */
+function overlapPreview(
+  births: { person: Person; year: number }[],
+  people: Map<string, Person>,
+  currentYear: number,
+  peak: { peak: number; peakYear: number },
+  factIndex: number,
+): FamilyInsights["overlap"] {
+  const year = peak.peakYear;
+  const candidates = births.filter(({ person, year: birth }) => {
+    if (birth > year) return false;
+    const end = lifespanEnd(person, currentYear);
+    // Не рисуем неподтверждённую многовековую жизнь до сегодняшнего дня.
+    return end !== null && year <= end && (!!person.death || currentYear - birth <= 110);
+  });
+  if (candidates.length < 2) return;
+  const limit = Math.min(6, candidates.length);
+  const selected = Array.from({ length: limit }, (_, i) =>
+    candidates[Math.round(i * (candidates.length - 1) / (limit - 1))]);
+  const rows = selected.map(({ person, year: birth }) => {
+    const name = fullName(person);
+    const sameName = selected.some(({ person: p }) => p !== person && p.name === person.name);
+    const label = sameName && person.name && person.surname
+      ? `${person.name} ${person.surname[0]}.`
+      : person.name || person.surname || name || "Без имени";
+    return { id: person.id, label, name, birth, end: lifespanEnd(person, currentYear)!, openEnded: !hasRecordedDeath(person) };
+  });
+  // Подтверждаем родство через запись о родителе в той же доступной семье.
+  let caption: string | undefined;
+  for (const child of selected) {
+    if (child.year !== year || !child.person.name || child.person.sex === "u") continue;
+    const grandparents = new Set(child.person.parents.flatMap(id => people.get(id)?.parents ?? []));
+    const elder = selected.find(({ person, year: birth }) =>
+      grandparents.has(person.id) && person.name && birth < year && person.sex !== "u");
+    if (!elder) continue;
+    const relation = child.person.sex === "f" ? "внучка" : "внук";
+    const verb = elder.person.sex === "f" ? "родилась" : "родился";
+    const pronoun = elder.person.sex === "f" ? "её" : "его";
+    const years = year - elder.year;
+    if (child.person.birth.length === 10 && child.person.birth.slice(4) === elder.person.birth.slice(4)) {
+      caption = elder.person.name + " и " + pronoun + " " + relation + " " + child.person.name +
+        " родились с разницей в " + years + "\u00a0" + plural(years, "год", "года", "лет") + ".";
+    } else caption = elder.person.name + " " + verb + " в " + elder.year + " году, " +
+      pronoun + " " + relation + " " + child.person.name + " — в " + year + "-м.";
+    break;
+  }
+  return { year, count: peak.peak, rows, caption, factIndex };
+}
+
 export function analyzeFamilyInsights(
   family: Family,
   currentYear = new Date().getFullYear(),
@@ -295,7 +353,8 @@ export function analyzeFamilyInsights(
     );
 
   const facts: InsightFact[] = [];
-  const earliest = knownBirths.sort((a, b) => a.year - b.year)[0];
+  knownBirths.sort((a, b) => a.year - b.year);
+  const earliest = knownBirths[0];
   if (earliest)
     facts.push({
       title: "Самое раннее известное рождение",
@@ -324,6 +383,9 @@ export function analyzeFamilyInsights(
     });
   }
 
+  const overlap = peak && peak.peak > 1
+    ? overlapPreview(knownBirths, peopleMap, currentYear, peak, facts.length)
+    : undefined;
   if (peak?.peak)
     facts.push({
       title: "Больше всего родственников жили одновременно",
@@ -403,6 +465,7 @@ export function analyzeFamilyInsights(
 
   return {
     facts,
+    ...(overlap && { overlap }),
     warnings: analyzeArchiveWarnings(family),
     completeness: [
       {

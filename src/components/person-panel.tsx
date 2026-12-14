@@ -91,7 +91,7 @@ function LifeSpan({ person }: { person: Person }) {
   const lived = ERAS.filter((e) => e.start <= death && e.end > birth);
   return (
     <div className="lifespan">
-      <div className="section-label">ВРЕМЯ ЖИЗНИ</div>
+      <div className="lifespan-title">Время жизни</div>
       <div
         className="lifespan-bar"
         aria-label={`Жизнь с ${birth} по ${person.death ? death : "настоящее время"}`}
@@ -423,11 +423,6 @@ export function PersonPanel({
                     <p>Источники места: {claimSummary(person.deathPlaceClaim)}</p>}
                   {alternativeFacts(person, "death")}
                 </div>
-              </div>
-            ) : person.birth ? (
-              <div className="living-note">
-                <span className="tiny-dot" />
-                История продолжается
               </div>
             ) : null}
             <LifeSpan person={person} />
