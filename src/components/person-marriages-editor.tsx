@@ -11,6 +11,7 @@ import {
   type Person,
 } from "../domain";
 import { PersonSearch } from "./person-search.tsx";
+import { canReplaceDeathEnding } from "../domain/family-unions.ts";
 import { HistoricalDateInput } from "./historical-date-input";
 
 /** Dates belong to a union, never to a person-only marriage event. */
@@ -80,6 +81,8 @@ export function PersonMarriagesEditor({
         )
       : undefined);
   const shown = draft || original;
+  const deathEnding = shown?.ending && canReplaceDeathEnding(shown, family.people)
+    ? shown.ending.date : undefined;
   const editable =
     !!partner &&
     owns(user, person) &&
@@ -180,7 +183,7 @@ export function PersonMarriagesEditor({
                           busy ||
                           !editable ||
                           (!canAssess && !!shown?.[key]?.confidence) ||
-                          (key === "divorce" && !!shown?.ending)
+                          (key === "divorce" && !!shown?.ending && !deathEnding)
                         }
                         onChange={(value) => changeDate(key, value)}
                       />
@@ -200,12 +203,17 @@ export function PersonMarriagesEditor({
                 {!editable && (
                   <small>Нет права изменять союз с {fullName(partner)}.</small>
                 )}
-                {shown?.ending && (
+                {shown?.ending && (deathEnding ? (
+                  <small>
+                    Окончание брака совпадает с датой смерти ({dateInputLabel(deathEnding)}).
+                    {editable && " Если супруги развелись раньше, укажите дату развода."}
+                  </small>
+                ) : (
                   <small>
                     Другое окончание союза уже указано. Его можно изменить в
                     семейных союзах.
                   </small>
-                )}
+                ))}
               </>
             )}
           </>

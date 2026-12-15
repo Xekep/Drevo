@@ -75,3 +75,46 @@ test("a divorce edited together with the death takes precedence over automatic c
   assert.equal(after.unions![0].divorce?.date, "1995");
   assert.equal(after.unions![0].ending, undefined);
 });
+
+test("a later edit from either spouse replaces the saved death ending and undo restores it", () => {
+  const family = fixture();
+  family.people[0].death = "2000-03";
+  family.unions![0].note = "Семейная запись";
+  const saved = completeMarriageEndings(family);
+  const base = saved.unions![0];
+  for (const id of base.participants) {
+    const draft = { ...base, divorce: { date: "2.3.2000" } };
+    const after = completeMarriageEndings(applyPersonUnionDrafts(saved, id, [base], [draft]));
+    const union = after.unions![0];
+    assert.equal(union.divorce?.date, "2000-03-02");
+    assert.equal(union.ending, undefined);
+    assert.equal(union.note, base.note);
+    assert.equal(after.people[0].death, "2000-03");
+    assert.deepEqual(applyArchiveChanges(after, archiveChanges(after, saved)).family, saved);
+    const cleared = { ...union, divorce: undefined };
+    const restored = completeMarriageEndings(applyPersonUnionDrafts(after, id, [union], [cleared]));
+    assert.deepEqual(restored.unions, saved.unions);
+  }
+});
+
+test("a divorce cannot discard a manual ending, concurrent evidence or a different date", () => {
+  const family = fixture();
+  family.people[0].death = "2000";
+  const saved = completeMarriageEndings(family);
+  const base = saved.unions![0];
+  const draft = { ...base, divorce: { date: "1995" } };
+  for (const extra of [
+    { date: "1998" }, { place: "Москва" }, { dateText: "около 2000" },
+    { dateJulian: "1999-12-19" }, { confidence: "confirmed" as const },
+    { sources: [{ title: "Запись", type: "", reference: "1" }] },
+  ]) {
+    const updated = { ...base, ending: { ...base.ending, ...extra } };
+    const fresh = { ...saved, unions: [updated] };
+    assert.throws(() => applyPersonUnionDrafts(fresh, "a", [base], [draft]), /окончание|Окончание/);
+    assert.throws(() => applyPersonUnionDrafts(fresh, "b", [updated], [draft]), /другое окончание/);
+  }
+  assert.throws(() => applyPersonUnionDrafts(saved, "b", [base],
+    [{ ...base, divorce: { date: "2001" } }]), /позже смерти/);
+  assert.throws(() => applyPersonUnionDrafts(saved, "a", [base],
+    [{ ...base, divorce: { date: "1979" } }]), /раньше заключения/);
+});

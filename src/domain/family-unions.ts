@@ -24,6 +24,15 @@ export function marriageDeathEnding(
   return { date };
 }
 
+/** Older automatic endings store only a date, with no provenance flag. */
+export function canReplaceDeathEnding(union: FamilyUnion, people: readonly Person[]) {
+  const end = union.ending;
+  if (union.type !== "marriage" || !end?.date || end.dateJulian || end.dateText ||
+      end.place || end.confidence || end.sources?.length) return false;
+  return people.some(person =>
+    union.participants.includes(person.id) && person.death === end.date);
+}
+
 export function completeMarriageEndings(
   family: Family,
   mayEdit: (union: FamilyUnion) => boolean = () => true,
