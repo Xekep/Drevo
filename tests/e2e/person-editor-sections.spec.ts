@@ -1,4 +1,6 @@
 import { savePersonDetails, finishPersonDetail } from "./person-editor-actions";
+import { e2eFamily } from "./base-family";
+import { completeMarriageEndings } from "../../src/domain/family-unions.ts";
 import { expect, test, type Page } from "@playwright/test";
 import { applyArchiveChanges, type Change } from "../../src/domain/changes.ts";
 import { fullName } from "../../src/domain/dates.ts";
@@ -467,6 +469,49 @@ test("отдельные образование и брак, поиск толь
   await expect(
     marriage.getByLabel("Дата развода", { exact: true }),
   ).toHaveValue("2001");
+});
+
+test("развод до смерти супруга заменяет автоматическое окончание после перезагрузки", async ({ page }, info) => {
+  const { startServer } = await import("../../src/server/index.ts");
+  const app = await startServer(0, info.outputPath("divorce.sqlite"), true);
+  try {
+    const snapshot = await app.archive.read();
+    const family = e2eFamily(snapshot.family);
+    family.people.find(p => p.id === "e2e-spouse")!.death = "2011-05-10";
+    family.unions = [{ id: "marriage", type: "marriage", participants: ["e2e-child", "e2e-spouse"],
+      formation: { date: "1990" } }];
+    await app.archive.write(completeMarriageEndings(family), snapshot.revision);
+    const address = app.server.address();
+    if (!address || typeof address === "string") throw new Error("Нет адреса сервера");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const tree = `http://127.0.0.1:${address.port}/tree`;
+    await page.goto(tree);
+    await page.getByTestId("rf__node-e2e-child").locator(".flow-person-content").click();
+    await page.locator(".inspector-person-actions .person-edit-button").click();
+    const marriage = page.locator(".person-marriages-editor");
+    await marriage.locator(":scope > summary").click();
+    await marriage.getByRole("button", { name: /Елена.*1990/ }).click();
+    const divorce = marriage.getByLabel("Дата развода", { exact: true });
+    await expect(divorce).toBeEnabled();
+    await expect(divorce).toHaveValue("");
+    await divorce.fill("2001");
+    await savePersonDetails(page);
+    await expect(page.locator(".person-editor-form")).toHaveCount(0);
+    const saved = (await app.archive.read()).family;
+    expect(saved.unions![0].ending).toBeUndefined();
+    expect(saved.unions![0].divorce?.date).toBe("2001");
+    expect(saved.people.find(p => p.id === "e2e-spouse")!.death).toBe("2011-05-10");
+    await page.reload();
+    const shared = page.locator(".person-unions");
+    await expect(shared).toContainText("Развод: 2001 год");
+    await shared.getByRole("button", { name: /Елена/ }).click();
+    await expect(shared.locator(".person-union-partner")).toContainText("Пётр");
+    await expect(shared).toContainText("Развод: 2001 год");
+    await expect(shared).not.toContainText("Окончание союза");
+  } finally {
+    await page.close();
+    await app.close();
+  }
 });
 
 test("брак и развод видны в обеих карточках и правка второго супруга обновляет первую", async ({ page }, info) => {

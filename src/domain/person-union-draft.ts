@@ -1,5 +1,6 @@
 import { normalizeCalendarDate } from "./calendar-dates.ts";
-import { validateUnions } from "./family-unions.ts";
+import { dateBound } from "./dates.ts";
+import { canReplaceDeathEnding, validateUnions } from "./family-unions.ts";
 import type { Family, FamilyUnion } from "./types.ts";
 const sameDate = (a?: { date?: string; dateJulian?: string }, b?: { date?: string; dateJulian?: string }) =>
   a?.date === b?.date && a?.dateJulian === b?.dateJulian;
@@ -92,10 +93,19 @@ export function applyPersonUnionDrafts(
         throw new Error(
           "Дата брака или развода изменена другим участником. Обновите карточку.",
         );
-      if (key === "divorce" && dates[key].date && next.ending)
-        throw new Error(
-          "У союза уже указано другое окончание. Измените его в семейных союзах.",
-        );
+      if (key === "divorce" && dates.divorce.date && next.ending) {
+        if (!base?.ending || !sameDate(base.ending, next.ending))
+          throw new Error("Окончание брака изменено другим участником. Обновите карточку.");
+        if (!canReplaceDeathEnding(next, family.people))
+          throw new Error(
+            "У союза уже указано другое окончание. Измените его в семейных союзах.",
+          );
+        const earliestDivorce = dateBound(dates.divorce.date, false);
+        if (family.people.some(person => next.participants.includes(person.id) &&
+          person.death && earliestDivorce > dateBound(person.death, true)))
+          throw new Error("Дата развода не может быть позже смерти супруга.");
+        delete next.ending;
+      }
       next[key] = { ...next[key], ...dates[key], confidence: undefined };
       if (next[key]!.dateJulian === undefined) delete next[key]!.dateJulian;
       // Clearing a date must not erase an undated divorce or its evidence.
