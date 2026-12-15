@@ -42,6 +42,7 @@ test("карта использует всю высоту, а список мо�
   const map = page.locator(".family-map-surface");
   await expect(page.locator(".places-heading")).toHaveCount(0);
   await expect(page.locator(".places-count")).toHaveText("1 место · 1 на карте");
+  await expect(panel.getByText(/Photon|Wikidata/)).toHaveCount(0);
   const mapBox = await map.boundingBox();
   const navigationBox = await page.getByRole("banner").boundingBox();
   expect(mapBox!.y - (navigationBox!.y + navigationBox!.height)).toBeLessThan(2);
