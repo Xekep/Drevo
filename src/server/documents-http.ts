@@ -1994,7 +1994,7 @@ export function documentsHttp({
         });
       const sizeLimitMessage = ["pdf", "tif"].includes(fileType.extension)
         ? `${fileType.extension === "pdf" ? "PDF" : "TIFF"} должен быть не больше ${fileType.maxBytes / 1024 / 1024} МБ`
-        : "Изображение должно быть не больше 20 МБ";
+        : `Изображение должно быть не больше ${fileType.maxBytes / 1024 / 1024} МБ`;
       if (Number(req.headers["content-length"] || 0) > fileType.maxBytes)
         return json(res, 413, { error: sizeLimitMessage });
       let metadata: {

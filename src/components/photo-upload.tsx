@@ -1,3 +1,4 @@
+import { MAX_PHOTO_MIB } from "../shared/upload-limits.ts";
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, ScanFace, Upload } from "lucide-react";
 import type { Family, PhotoMetadata } from "../domain";
@@ -93,7 +94,7 @@ export function PhotoUpload({
               {file ? "Выбрать другой снимок" : "Перетащите фотографию сюда"}
             </b>
             <span>
-              {file ? file.name : "или нажмите, чтобы выбрать файл · до 20 МБ"}
+              {file ? file.name : `или нажмите, чтобы выбрать файл · до ${MAX_PHOTO_MIB} МБ`}
             </span>
             <input
               className="file-picker"

@@ -37,7 +37,7 @@ export const TRANSFER_TEXT_LIMIT = 32 * 1024 * 1024;
 // 500 MB base-account media quota while retaining a bounded import.
 export const TRANSFER_PACKAGE_LIMIT = 512 * 1024 * 1024;
 export const TRANSFER_XML_LIMIT = 256 * 1024 * 1024;
-export const TRANSFER_FILE_LIMIT = 20 * 1024 * 1024;
+export { MAX_PHOTO_BYTES as TRANSFER_FILE_LIMIT } from "../shared/upload-limits.ts";
 
 export function localCitationMediaUrl(url: string) {
   if (!url.startsWith("/media/")) return null;

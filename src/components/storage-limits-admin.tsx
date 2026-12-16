@@ -1,3 +1,4 @@
+import { MAX_PHOTO_MIB } from "../shared/upload-limits.ts";
 import { useEffect, useState, type FormEvent } from "react";
 import { archiveFetch } from "../data/archive-fetch";
 import { ROLE_NAMES, type Role } from "../domain/access";
@@ -139,7 +140,7 @@ export function StorageLimitsAdmin({
       </div>
       <p className="field-hint">
         Пустое поле — без личного лимита, 0 — запрет новых загрузок. Один PDF —
-        до 100 МБ, TIFF — до 50 МБ, изображение — до 20 МБ. Роль читателя
+        до 100 МБ, TIFF — до 50 МБ, изображение — до {MAX_PHOTO_MIB} МБ. Роль читателя
         по-прежнему не даёт права загрузки.
       </p>
       <p className="field-hint">
