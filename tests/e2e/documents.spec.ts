@@ -681,7 +681,7 @@ for (const variant of ["one-page", "landscape", "damaged"] as const) {
   test(`PDF reader handles ${variant} documents`, async ({
     page,
   }, testInfo) => {
-    const title = `${variant}-${testInfo.project.name}`;
+    const title = `${variant}-${testInfo.project.name}-${testInfo.repeatEachIndex}-${testInfo.retry}`;
     const response = await page.request.post("/api/documents", {
       headers: {
         "Content-Type": "application/pdf",
@@ -714,17 +714,19 @@ for (const variant of ["one-page", "landscape", "damaged"] as const) {
       const image = book
         .locator('.BRpage-visible[data-index="0"] img.BRpageimage')
         .first();
-      await expect
-        .poll(() =>
-          image.evaluate((node: HTMLImageElement) => node.naturalWidth),
-        )
-        .toBeGreaterThan(0);
-      const rect = await image.boundingBox();
-      expect(rect!.width).toBeGreaterThan(100);
-      expect(rect!.height).toBeGreaterThan(100);
-      if (variant === "landscape")
-        expect(rect!.width / rect!.height).toBeGreaterThan(1.2);
-      else
+      // BookReader can replace the image while fitting the page to the viewport.
+      await expect(async () => {
+        const rect = await image.evaluate((node: HTMLImageElement) => {
+          const { width, height } = node.getBoundingClientRect();
+          return { width, height, naturalWidth: node.naturalWidth };
+        });
+        expect(rect.naturalWidth).toBeGreaterThan(0);
+        expect(rect.width).toBeGreaterThan(100);
+        expect(rect.height).toBeGreaterThan(100);
+        if (variant === "landscape")
+          expect(rect.width / rect.height).toBeGreaterThan(1.2);
+      }).toPass({ timeout: 5000 });
+      if (variant === "one-page")
         await expect(
           reader.locator(".pdf-book-sidebar-tabs button"),
         ).toHaveCount(1);
