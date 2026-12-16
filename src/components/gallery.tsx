@@ -1,3 +1,4 @@
+import { MAX_PHOTO_MIB } from "../shared/upload-limits.ts";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ImagePlus, ImageOff } from "lucide-react";
@@ -288,7 +289,7 @@ export function Gallery({
           <div className="gallery-drop-overlay" role="status">
             <ImagePlus size={46} strokeWidth={1.2} />
             <b>Отпустите снимок, чтобы добавить</b>
-            <span>JPG, PNG, WebP или GIF · до 20 МБ</span>
+            <span>JPG, PNG, WebP или GIF · до {MAX_PHOTO_MIB} МБ</span>
           </div>,
           document.body,
         )}

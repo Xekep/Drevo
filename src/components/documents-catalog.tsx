@@ -1,3 +1,4 @@
+import { MAX_PHOTO_MIB } from "../shared/upload-limits.ts";
 import { documentFileTypeFromName } from "../shared/document-file.ts";
 import {
   confirmDiscardChanges,
@@ -178,7 +179,7 @@ export function DocumentsCatalog({
         setUploadError(
           ["pdf", "tif"].includes(type.extension)
             ? `${type.extension === "pdf" ? "PDF" : "TIFF"} должен быть не больше ${type.maxBytes / 1024 / 1024} МБ`
-            : "Изображение должно быть не больше 20 МБ",
+            : `Изображение должно быть не больше ${type.maxBytes / 1024 / 1024} МБ`,
         );
         setFile(null);
         return;
@@ -612,7 +613,7 @@ export function DocumentsCatalog({
           <div className="documents-drop-overlay" role="status">
             <Upload size={48} strokeWidth={1.4} aria-hidden="true" />
             <b>Перетащите документ сюда</b>
-            <span>PDF до 100 МБ, TIFF до 50 МБ или изображение до 20 МБ</span>
+            <span>PDF до 100 МБ, TIFF до 50 МБ или изображение до {MAX_PHOTO_MIB} МБ</span>
           </div>,
           document.body,
         )}
@@ -680,7 +681,7 @@ export function DocumentsCatalog({
             </span>
             <strong>{file ? file.name : "Перетащите документ сюда"}</strong>
             <span>
-              PDF до 100 МБ, TIFF до 50 МБ, изображение до 20 МБ · людей можно
+              PDF до 100 МБ, TIFF до 50 МБ, изображение до {MAX_PHOTO_MIB} МБ · людей можно
               привязать позже
             </span>
             <span className="documents-file-picker">

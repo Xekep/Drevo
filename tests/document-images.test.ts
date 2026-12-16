@@ -13,7 +13,7 @@ import {
   tiffDocumentRenderer,
 } from "../src/server/document-images.ts";
 
-test("JPEG and JFIF filename aliases use the same JPEG storage and 20 MiB limit", () => {
+test("JPEG and JFIF filename aliases use the same JPEG storage and 50 MiB limit", () => {
   for (const name of [
     "record.jpg",
     "record.jpeg",
@@ -23,7 +23,7 @@ test("JPEG and JFIF filename aliases use the same JPEG storage and 20 MiB limit"
     assert.deepEqual(documentFileTypeFromName(name), {
       extension: "jpg",
       mime: "image/jpeg",
-      maxBytes: 20 * 1024 * 1024,
+      maxBytes: 50 * 1024 * 1024,
     });
   }
 });

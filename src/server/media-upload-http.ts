@@ -1,3 +1,4 @@
+import { MAX_PHOTO_BYTES } from "../shared/upload-limits.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { statfs } from "node:fs/promises";
 import { finished } from "node:stream/promises";
@@ -22,8 +23,6 @@ import {
   AccountSessionExpired,
   assertActiveAccountSession,
 } from "./account-session-guard.ts";
-
-const MAX_UPLOAD = 20 * 1024 * 1024;
 
 function photoFields(req: IncomingMessage) {
   const metadata = JSON.parse(
@@ -114,6 +113,10 @@ export function mediaUploadHttp({
       return json(res, 428, { error: "Не указана версия архива" });
     if ((await archive.meta()).revision !== revision) return conflict(res);
 
+    const length = Number(req.headers["content-length"]);
+    if (length > MAX_PHOTO_BYTES)
+      return json(res, 413, { error: new MediaTooLargeError(MAX_PHOTO_BYTES).message });
+
     return await withPreparation(
       req,
       res,
@@ -127,9 +130,7 @@ export function mediaUploadHttp({
         try {
           release = await quota.acquire(
             requester.id,
-            Number(req.headers["content-length"]) > 0
-              ? Math.min(Number(req.headers["content-length"]), MAX_UPLOAD)
-              : MAX_UPLOAD,
+            length > 0 ? length : MAX_PHOTO_BYTES,
             async () => {
               const disk = await statfs(uploadsDirectory);
               return disk.bavail * disk.bsize;
@@ -137,7 +138,7 @@ export function mediaUploadHttp({
             () => media.usage(true),
             signal,
           );
-          file = await media.addStream(req, MAX_UPLOAD, signal);
+          file = await media.addStream(req, MAX_PHOTO_BYTES, signal);
           const actor = await auth.currentUser(req);
           if (!actor && issuingSession)
             await assertActiveAccountSession(

@@ -1,4 +1,4 @@
-import { MAX_PDF_BYTES, MAX_TIFF_BYTES } from "../shared/upload-limits.ts";
+import { MAX_PDF_BYTES, MAX_PHOTO_MIB, MAX_TIFF_BYTES } from "../shared/upload-limits.ts";
 import { documentFileTypeFromName } from "../shared/document-file.ts";
 import { createWriteStream } from "node:fs";
 import {
@@ -25,10 +25,10 @@ import { importAgelongXml } from "../domain/agelong-xml.ts";
 import {
   familyMedia,
   localCitationMediaUrl,
-  TRANSFER_FILE_LIMIT,
   TRANSFER_TEXT_LIMIT,
   TRANSFER_PACKAGE_LIMIT,
   TRANSFER_XML_LIMIT,
+  TRANSFER_FILE_LIMIT,
   type GenealogyImport,
   type TransferMedia,
 } from "../domain/genealogy-transfer.ts";
@@ -154,7 +154,7 @@ async function unpack(
         : (documentFileTypeFromName(name)?.maxBytes ?? MAX_PDF_BYTES);
       if (entry.uncompressedSize > limit || total > TRANSFER_PACKAGE_LIMIT)
         throw new Error(
-          "Превышен размер распакованного пакета (512 МиБ; PDF 100 МиБ, TIFF 50 МиБ, фото 20 МиБ)",
+          `Превышен размер распакованного пакета (512 МиБ, PDF 100 МиБ, TIFF 50 МиБ, фото ${MAX_PHOTO_MIB} МиБ)`,
         );
       const destination = join(directory, randomUUID());
       let size = 0,
@@ -300,7 +300,7 @@ export async function prepareGenealogyImport(
           continue;
         }
         if (extension !== "tif" && data.length > TRANSFER_FILE_LIMIT)
-          throw new Error("Фотография больше 20 МБ");
+          throw new Error(`Фотография больше ${MAX_PHOTO_MIB} МБ`);
         if (extension === "tif") {
           if (data.length > MAX_TIFF_BYTES)
             throw new Error("TIFF больше 50 МБ");

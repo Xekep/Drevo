@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { request } from "node:http";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import fsPromises from "node:fs/promises";
@@ -103,12 +104,56 @@ test("oversized streamed media is rejected and leaves no temporary file", async 
 test("upload HTTP handler does not collect the whole request in memory", () => {
   const source = readFileSync("src/server/media-upload-http.ts", "utf8");
   assert.doesNotMatch(source, /const chunks|Buffer\.concat/);
-  assert.match(source, /media\.addStream\s*\(\s*req\s*,\s*MAX_UPLOAD\s*,\s*signal\s*\)/);
+  assert.match(source, /media\.addStream\s*\(\s*req\s*,\s*MAX_PHOTO_BYTES\s*,\s*signal\s*\)/);
 });
 
 test("media store does not expose whole-file synchronous I/O", () => {
   const source = readFileSync("src/server/media.ts", "utf8");
   assert.doesNotMatch(source, /\b(?:readFileSync|writeFileSync)\b/);
+});
+
+test("photos and portraits accept exactly 50 MiB and reject a larger declared size", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "drevo-photo-limit-"));
+  const app = await startServer(0, join(directory, "archive.sqlite"), true);
+  try {
+    const port = (app.server.address() as { port: number }).port;
+    const limit = 50 * 1024 ** 2;
+    const jpeg = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: "green" },
+    }).jpeg().toBuffer();
+    const padding = Buffer.alloc(64 * 1024);
+    for (const path of ["/api/photos", "/api/portraits"]) {
+      const revision = (await app.archive.meta()).revision;
+      const upload = (length: number) => new Promise<number | undefined>((resolve, reject) => {
+        const req = request({
+          host: "127.0.0.1", port, path, method: "POST", agent: false,
+          headers: { "Content-Length": length, "Content-Type": "image/jpeg",
+            "X-Drevo-Upload": "1", "If-Match": String(revision) },
+        }, res => {
+          res.on("end", () => resolve(res.statusCode));
+          res.resume();
+        });
+        req.on("error", reject);
+        req.setTimeout(15000, () => req.destroy(new Error("Upload timeout")));
+        // Oversized requests should be refused before the body is needed.
+        if (length > limit) return req.end();
+        req.write(jpeg);
+        for (let left = length - jpeg.length; left > 0; left -= padding.length)
+          req.write(padding.subarray(0, left));
+        req.end();
+      });
+      assert.equal(await upload(limit + 1), 413);
+      assert.equal(await upload(limit), 201);
+    }
+    const uploads = join(directory, "uploads");
+    const files = readdirSync(uploads);
+    assert.equal(files.length, 2);
+    for (const file of files)
+      assert.equal((await fsPromises.stat(join(uploads, file))).size, limit);
+  } finally {
+    await app.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("photo upload checks pending documents, exact content length and free disk independently", async (t) => {

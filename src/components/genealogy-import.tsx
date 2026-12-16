@@ -1,3 +1,4 @@
+import { MAX_PHOTO_MIB } from "../shared/upload-limits.ts";
 import { archiveFetch } from "../data/archive-fetch.ts";
 import { useEffect, useState } from "react";
 import { Upload } from "lucide-react";
@@ -112,7 +113,7 @@ export function GenealogyImport({
       )}
       <details>
         <summary>Ограничения вложений</summary>
-        <p>PDF — до 100 МБ, TIFF — до 50 МБ, фото — до 20 МБ.</p>
+        <p>PDF — до 100 МБ, TIFF — до 50 МБ, фото — до {MAX_PHOTO_MIB} МБ.</p>
       </details>
       <button
         type="button"

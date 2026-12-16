@@ -130,10 +130,10 @@ test("viewer keeps album order and excludes deleted photos, duplicates and unrel
 
 test("dropped photos use the same size and format limits as the upload picker", () => {
   for (const type of ["image/jpeg", "image/png", "image/webp", "image/gif"])
-    assert.equal(photoFileError({ type, size: 20 * 1024 * 1024 }), "");
+    assert.equal(photoFileError({ type, size: 50 * 1024 * 1024 }), "");
   for (const file of [
     { type: "image/png", size: 0 },
-    { type: "image/png", size: 20 * 1024 * 1024 + 1 },
+    { type: "image/png", size: 50 * 1024 * 1024 + 1 },
     { type: "image/svg+xml", size: 1024 },
     { type: "text/html", size: 1024 },
   ])
