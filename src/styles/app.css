@@ -746,6 +746,73 @@ h1 {
 .person-biography-text ol { list-style: decimal; }
 .person-biography-text blockquote { margin: 12px 0; padding-left: 12px; border-left: 3px solid var(--line); }
 .person-biography-text a { color: var(--green); text-decoration: underline; }
+.person-biography-text sup:has(> .footnote-ref) {
+  position: relative;
+  top: -.38em;
+  vertical-align: baseline;
+  line-height: 0;
+}
+.person-biography-text :is(.footnote-ref, .footnote-return) {
+  display: inline-block;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 4px;
+  scroll-margin-block: 48px;
+}
+.person-biography-text .footnote-ref {
+  position: relative;
+  display: inline;
+  padding: 2px 5px;
+  margin-inline: 1px;
+  font: 600 11px/0 var(--sans);
+  background: #e7eee3;
+  color: #31553a;
+}
+.person-biography-text .footnote-ref::after {
+  content: "";
+  position: absolute;
+  inset: -4px -2px;
+}
+.person-biography-text .footnote-return {
+  min-width: 24px;
+  font-size: 15px;
+  line-height: 24px;
+}
+.person-biography-text :is(.footnote-ref, .footnote-return):is(:hover, :focus) {
+  color: white;
+  background: var(--green);
+}
+.person-biography-text .footnotes {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 12px;
+}
+.person-biography-text .footnotes > h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.person-biography-text .footnotes > ol {
+  padding-left: 20px;
+  margin: 0;
+}
+.person-biography-text .footnotes > ol > li {
+  white-space: normal;
+  padding: 4px 6px;
+  line-height: 1.55;
+  border-radius: 4px;
+  scroll-margin-block: 48px;
+}
+.person-biography-text .footnotes > ol > li::marker { color: var(--green); font-weight: 600; }
+.person-biography-text .footnotes > ol > li > p {
+  margin: 0;
+  text-wrap: balance;
+}
+.person-biography-text .footnotes > ol > li:focus { background: #e7eee3; }
+.person-biography-text :is(.footnote-ref, .footnote-return, .footnotes li):focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.person-biography-text .footnotes > ol > li:focus-visible { outline-offset: -1px; }
 .person-biography-text pre { max-width: 100%; overflow-x: auto; padding: 10px; background: var(--surface-soft, #f2f5ee); }
 .person-biography-text code { font-size: 0.92em; }
 .person-biography-text img { max-width: 100%; height: auto; }

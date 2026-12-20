@@ -1,5 +1,48 @@
 import { expect, test } from "@playwright/test";
 import type { Family } from "../../src/domain/types";
+import { e2eFamily } from "./base-family";
+
+test("сноски биографии ведут к примечанию и обратно внутри карточки", async ({ page }, info) => {
+  const biography = [
+    "Призван в 1941 году. Воинское звание — рядовой.[^1]",
+    "",
+    "Погиб в бою за деревню Осипово.[^архив] Повторная ссылка.[^архив]",
+    "",
+    "[^1]\\: ГААОСО. Ф. Р-185. Оп. 1. Д. 3. Л. 143.",
+    "[^архив]\\: ЦАМО РФ. Ф. 58. Оп. 818883. Д. 488. Л. 8.",
+  ].join("\\\n");
+  await page.route("**/api/family?projection=overview", async route => {
+    const response = await route.fetch(), data = await response.json();
+    const family = e2eFamily(data.family);
+    family.people.find(p => p.id === "e2e-child")!.biography = biography;
+    await route.fulfill({ response, json: { ...data, family, partial: false } });
+  });
+  await page.goto("/people/e2e-child");
+  const bio = page.locator(".inspector-dock .person-biography-text");
+  await expect(bio.getByRole("heading", { name: "Примечания" })).toBeVisible();
+  await expect(bio).not.toContainText("\\");
+  await expect(bio).not.toContainText("[^");
+  await expect(bio.locator("a[target='_blank']")).toHaveCount(0);
+  const url = page.url();
+  const first = bio.getByRole("link", { name: "Сноска 1" });
+  const second = bio.getByRole("link", { name: "Сноска 2" }).last();
+  const notes = bio.getByRole("listitem");
+  await first.click();
+  await expect(notes.first()).toBeFocused();
+  await expect(notes.first()).toContainText("ГААОСО");
+  await notes.first().getByRole("link").click();
+  await expect(first).toBeFocused();
+  await second.press("Enter");
+  await expect(notes.last()).toBeFocused();
+  await expect(notes.last()).toContainText("ЦАМО РФ");
+  await expect(notes.last()).toBeInViewport();
+  await bio.screenshot({ path: info.outputPath("footnotes.png") });
+  await bio.getByRole("link", { name: "Вернуться к сноске 2, упоминание 2" }).click();
+  await expect(second).toBeFocused();
+  await expect(page).toHaveURL(url);
+  expect(page.context().pages()).toHaveLength(1);
+  expect(await bio.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+});
 
 test("saved biography renders Markdown and line breaks without executing HTML", async ({
   page,
