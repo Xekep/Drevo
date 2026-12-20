@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState } from "r
 import { MarkdownText } from "./markdown-text";
 import { EditorDialog } from "./editor-dialog";
 import { parseBiographyMap } from "../domain/biography-map";
-import { biographySummary } from "../domain/biography-summary";
+import { biographyMarkdown, biographySummary } from "../domain/biography-summary";
 const MapWorkspace = lazy(() => import("./biography-map-workspace"));
 
 export function BiographyText({
@@ -12,7 +12,8 @@ export function BiographyText({
   text: string;
   onOpenMap?: (source: string) => void;
 }) {
-  const summary = useMemo(() => biographySummary(text), [text]);
+  const markdown = useMemo(() => biographyMarkdown(text), [text]);
+  const summary = useMemo(() => biographySummary(markdown), [markdown]);
   const [expandedText, setExpandedText] = useState<string | null>(null);
   const expanded = !summary || expandedText === text;
   const contentId = useId();
@@ -31,7 +32,7 @@ export function BiographyText({
       {!expanded && <div className="person-biography-text"><p>{summary}</p></div>}
       <div id={contentId} hidden={!expanded}>
       {expanded && <MarkdownText
-        text={text}
+        text={markdown}
         className="person-biography-text"
         onOpenMap={open}
       />}
