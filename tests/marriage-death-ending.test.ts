@@ -97,6 +97,48 @@ test("a later edit from either spouse replaces the saved death ending and undo r
   }
 });
 
+test("an earlier divorce can replace the year or month recorded before a death date was refined", () => {
+  for (const [ending, death] of [["2011", "2011-05-10"], ["2011-05", "2011-05-10"], ["2011-05-10", "2011"]]) {
+    const family = fixture();
+    family.people[1].death = ending;
+    const saved = completeMarriageEndings(family);
+    saved.people[1].death = death;
+    const base = saved.unions![0];
+    for (const id of base.participants) {
+      const draft = { ...base, divorce: { date: "2001" } };
+      const after = completeMarriageEndings(applyPersonUnionDrafts(saved, id, [base], [draft]));
+      assert.equal(after.unions![0].divorce?.date, "2001");
+      assert.equal(after.unions![0].ending, undefined);
+      assert.equal(after.people[1].death, death);
+    }
+  }
+});
+
+test("editing the end date keeps both spouses and the union evidence intact", () => {
+  const family = fixture();
+  family.people[1].death = "2011-05-10";
+  const saved = completeMarriageEndings(family);
+  const base = saved.unions![0];
+  const draft = { ...base, ending: { date: "03.2003" } };
+  const edited = completeMarriageEndings(applyPersonUnionDrafts(saved, "b", [base], [draft]));
+  const union = edited.unions![0];
+  assert.equal(union.ending?.date, "2003-03");
+  assert.equal(union.divorce, undefined);
+  assert.equal(edited.people[1].death, "2011-05-10");
+  assert.throws(() => applyPersonUnionDrafts(edited, "a", [base],
+    [{ ...base, ending: { date: "2005" } }]), /другим участником/);
+  assert.throws(() => applyPersonUnionDrafts(edited, "a", [union],
+    [{ ...union, ending: { date: "2012" } }]), /позже смерти/);
+  const cleared = completeMarriageEndings(applyPersonUnionDrafts(edited, "a", [union],
+    [{ ...union, ending: { date: undefined } }]));
+  assert.deepEqual(cleared.unions, saved.unions);
+  union.ending!.place = "Москва";
+  union.ending!.sources = [{ title: "Запись", type: "", reference: "1" }];
+  const refined = applyPersonUnionDrafts(edited, "a", [union], [{ ...union, ending: { date: "2003-03-02" } }]);
+  assert.deepEqual(refined.unions![0].ending?.sources, union.ending!.sources);
+  assert.equal(refined.unions![0].ending?.place, "Москва");
+});
+
 test("a divorce cannot discard a manual ending, concurrent evidence or a different date", () => {
   const family = fixture();
   family.people[0].death = "2000";

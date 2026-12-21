@@ -11,7 +11,7 @@ import {
   type Person,
 } from "../domain";
 import { PersonSearch } from "./person-search.tsx";
-import { canReplaceDeathEnding } from "../domain/family-unions.ts";
+import { canReplaceDeathEnding, marriageDeathEnding } from "../domain/family-unions.ts";
 import { HistoricalDateInput } from "./historical-date-input";
 
 /** Dates belong to a union, never to a person-only marriage event. */
@@ -42,6 +42,7 @@ export function PersonMarriagesEditor({
 }) {
   const [partnerId, setPartnerId] = useState("");
   const [selectedUnionId, setSelectedUnionId] = useState("");
+  const [editingEndings, setEditingEndings] = useState<Record<string, boolean>>({});
   const records = [...new Map([...baseline, ...drafts].map(union => [union.id, union])).values()]
     .filter(union => union.type === "marriage" && union.participants.includes(person.id) &&
       !removedIds.includes(union.id) && !union.participants.some(id => removedPartnerIds.includes(id)));
@@ -81,15 +82,23 @@ export function PersonMarriagesEditor({
         )
       : undefined);
   const shown = draft || original;
-  const deathEnding = shown?.ending && canReplaceDeathEnding(shown, family.people)
-    ? shown.ending.date : undefined;
+  let deathEnding: string | undefined;
+  if (original && partner) {
+    if (!original.ending) {
+      const couple = new Map([[person.id, person], [partner.id, partner]]);
+      deathEnding = marriageDeathEnding(original, couple)?.date;
+    } else if (canReplaceDeathEnding(original, family.people)) {
+      deathEnding = original.ending.date;
+    }
+  }
+  const editEnding = !!original && (editingEndings[original.id] || (!!original.ending && !deathEnding));
   const editable =
     !!partner &&
     owns(user, person) &&
     owns(user, partner) &&
     (!original || owns(user, original));
   const canAssess = canAssessArchiveEvidence(user);
-  const changeDate = (key: "formation" | "divorce", value: { date?: string; dateJulian?: string }) => {
+  const changeDate = (key: "formation" | "divorce" | "ending", value: { date?: string; dateJulian?: string }) => {
     if (!partner || !editable) return;
     const union: FamilyUnion = shown || {
       id: selectedUnionId || crypto.randomUUID(),
@@ -175,15 +184,16 @@ export function PersonMarriagesEditor({
             {partner && (
               <>
                 <div className="form-grid">
-                  {(["formation", "divorce"] as const).map((key) => (
+                  {(["formation", editEnding ? "ending" : "divorce"] as const).map((key) => (
                     <div key={key}>
-                      <HistoricalDateInput label={key === "formation" ? "Дата брака" : "Дата развода"}
-                        date={shown?.[key]?.date} dateJulian={shown?.[key]?.dateJulian}
+                      <HistoricalDateInput label={key === "formation" ? "Дата брака" :
+                        key === "ending" ? "Дата окончания союза" : "Дата развода"}
+                        date={key === "ending" && !shown?.ending ? deathEnding : shown?.[key]?.date}
+                        dateJulian={shown?.[key]?.dateJulian}
                         disabled={
                           busy ||
                           !editable ||
-                          (!canAssess && !!shown?.[key]?.confidence) ||
-                          (key === "divorce" && !!shown?.ending && !deathEnding)
+                          (!canAssess && !!shown?.[key]?.confidence)
                         }
                         onChange={(value) => changeDate(key, value)}
                       />
@@ -203,17 +213,23 @@ export function PersonMarriagesEditor({
                 {!editable && (
                   <small>Нет права изменять союз с {fullName(partner)}.</small>
                 )}
-                {shown?.ending && (deathEnding ? (
-                  <small>
-                    Окончание брака совпадает с датой смерти ({dateInputLabel(deathEnding)}).
-                    {editable && " Если супруги развелись раньше, укажите дату развода."}
-                  </small>
-                ) : (
-                  <small>
-                    Другое окончание союза уже указано. Его можно изменить в
-                    семейных союзах.
-                  </small>
-                ))}
+                {deathEnding && original && (
+                  <>
+                    <small>
+                      {editEnding ? "Если оставить поле пустым, подставится дата смерти супруга." :
+                        <>Окончание по дате смерти — {dateInputLabel(deathEnding)}.
+                          {editable && " Дата развода заменит его."}</>}
+                    </small>
+                    {editable && !shown?.divorce?.date && (
+                      <button type="button" disabled={busy} onClick={() => {
+                        if (editEnding && draft)
+                          onChange(drafts.map(item => item.id === original.id
+                            ? { ...item, ending: original.ending } : item));
+                        setEditingEndings(current => ({ ...current, [original.id]: !editEnding }));
+                      }}>{editEnding ? "Вернуться к дате развода" : "Изменить дату окончания союза"}</button>
+                    )}
+                  </>
+                )}
               </>
             )}
           </>

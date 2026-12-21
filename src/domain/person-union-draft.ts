@@ -34,8 +34,9 @@ export function applyPersonUnionDrafts(
     const dates = {
       formation: normalizeCalendarDate(draft.formation?.date, draft.formation?.dateJulian),
       divorce: normalizeCalendarDate(draft.divorce?.date, draft.divorce?.dateJulian),
+      ending: normalizeCalendarDate(draft.ending?.date, draft.ending?.dateJulian),
     };
-    const keys = (["formation", "divorce"] as const).filter(
+    const keys = (["formation", "divorce", "ending"] as const).filter(
       (key) => !sameDate(dates[key], base?.[key]),
     );
     if (!keys.length) continue;
@@ -100,15 +101,18 @@ export function applyPersonUnionDrafts(
           throw new Error(
             "У союза уже указано другое окончание. Измените его в семейных союзах.",
           );
-        const earliestDivorce = dateBound(dates.divorce.date, false);
-        if (family.people.some(person => next.participants.includes(person.id) &&
-          person.death && earliestDivorce > dateBound(person.death, true)))
-          throw new Error("Дата развода не может быть позже смерти супруга.");
         delete next.ending;
+      }
+      if (key !== "formation" && dates[key].date) {
+        const earliest = dateBound(dates[key].date, false);
+        if (family.people.some(person => next.participants.includes(person.id) &&
+          person.death && earliest > dateBound(person.death, true)))
+          throw new Error(key === "divorce" ? "Дата развода не может быть позже смерти супруга."
+            : "Окончание союза не может быть позже смерти супруга.");
       }
       next[key] = { ...next[key], ...dates[key], confidence: undefined };
       if (next[key]!.dateJulian === undefined) delete next[key]!.dateJulian;
-      // Clearing a date must not erase an undated divorce or its evidence.
+      // Clearing a date must not erase an undated milestone or its evidence.
       if (Object.values(next[key]!).every((value) => value === undefined))
         delete next[key];
     }
