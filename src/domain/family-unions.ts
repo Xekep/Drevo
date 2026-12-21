@@ -24,13 +24,16 @@ export function marriageDeathEnding(
   return { date };
 }
 
-/** Older automatic endings store only a date, with no provenance flag. */
+/** A saved year or month can outlive a later refinement of the death date. */
 export function canReplaceDeathEnding(union: FamilyUnion, people: readonly Person[]) {
   const end = union.ending;
   if (union.type !== "marriage" || !end?.date || end.dateJulian || end.dateText ||
       end.place || end.confidence || end.sources?.length) return false;
+  const date = end.date;
   return people.some(person =>
-    union.participants.includes(person.id) && person.death === end.date);
+    union.participants.includes(person.id) && person.death &&
+    dateBound(date, false) <= dateBound(person.death, true) &&
+    dateBound(person.death, false) <= dateBound(date, true));
 }
 
 export function completeMarriageEndings(
