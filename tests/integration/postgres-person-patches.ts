@@ -90,6 +90,26 @@ test("PostgreSQL matches SQLite patches, audit and inverse changes without rewri
   );
 });
 
+test("a PostgreSQL death patch checks marriages without a separate spouse relation", async (t) => {
+  const { first } = await fixture(t);
+  await first.query("SELECT set_config('drevo.archive_id','tree-a',false)");
+  await first.query(
+    `INSERT INTO family_unions(archive_id,id,ordinal,participant_a,participant_b,data)
+       VALUES ('tree-a','record',0,'child','own',$1::jsonb)`,
+    [JSON.stringify({
+      id: "record", type: "marriage", participants: ["child", "own"], divorce: { date: "2022" },
+    })],
+  );
+  const before = await fingerprint(first);
+  await assert.rejects(
+    patch(first, tokens.admin, "tree-a", change("death", undefined, "2020", "child"), 0),
+    /позже смерти/,
+  );
+  assert.deepEqual(await fingerprint(first), before);
+  const result = await patch(first, tokens.admin, "tree-a", change("death", undefined, "2023", "child"), 0);
+  assert.equal(result.appliedChanges.length, 1);
+});
+
 test("standalone PostgreSQL card patch rejects citation and event fields without catalog checks", async (t) => {
   const { first } = await fixture(t);
   const before = await fingerprint(first);

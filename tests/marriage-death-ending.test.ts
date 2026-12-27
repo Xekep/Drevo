@@ -4,6 +4,7 @@ import { completeMarriageEndings, marriageDeathEnding, validateUnions } from "..
 import { archiveChanges, applyArchiveChanges } from "../src/domain/changes.ts";
 import { applyPersonDraft } from "../src/domain/person-draft.ts";
 import { applyPersonUnionDrafts } from "../src/domain/person-union-draft.ts";
+import { openArchive } from "../src/server/database.ts";
 import { kinshipPerson } from "./fixtures/kinship-graphs.ts";
 import type { Family, FamilyUnion } from "../src/domain/types.ts";
 
@@ -74,6 +75,60 @@ test("a divorce edited together with the death takes precedence over automatic c
   const after = completeMarriageEndings(applyPersonUnionDrafts(edited, "a", family.unions!, [draft]));
   assert.equal(after.unions![0].divorce?.date, "1995");
   assert.equal(after.unions![0].ending, undefined);
+});
+
+test("the card compares divorce and ending with the final death dates of both partners", () => {
+  const before = fixture();
+  const base = before.unions![0];
+  before.people[0].death = "2000";
+  before.people[1].death = "2014";
+  for (const key of ["divorce", "ending"] as const) {
+    const submit = (death: string, date: string) => applyPersonUnionDrafts(before,
+      { person: { ...before.people[0], death }, removed: [] }, [base],
+      [{ ...base, [key]: { date } }]);
+    assert.throws(() => submit("2010", "2015"), /позже смерти/);
+    assert.throws(() => submit("2016", "2015"), /позже смерти/);
+    assert.throws(() => submit("2010-05-01", "02.05.2010"), /позже смерти/);
+    const saved = submit("2010-05", "02.05.2010");
+    assert.equal(saved.unions![0][key]?.date, "2010-05-02");
+    assert.equal(saved.people[0].death, "2010-05");
+  }
+});
+
+test("legacy contradictions allow unrelated edits and corrections", () => {
+  const before = fixture();
+  before.people[0].death = "2010";
+  before.unions![0].divorce = { date: "2015" };
+  const submit = (death: string) => applyPersonUnionDrafts(before, {
+    person: { ...before.people[0], name: "Иван", death }, removed: [],
+  }, before.unions!, []);
+  assert.equal(submit("2010").people[0].name, "Иван");
+  assert.throws(() => submit("2009"), /позже смерти/);
+  assert.equal(submit("2016").people[0].death, "2016");
+});
+
+test("the server rejects impossible union changes and death-only patches atomically", async (t) => {
+  const family = fixture();
+  for (const person of family.people) person.generation = 1;
+  const archive = await openArchive(":memory:", family);
+  t.after(() => archive.close());
+  const actor = { id: "owner", role: "admin" as const, name: "Владелец", approved: true, createdAt: "" };
+  const initial = await archive.read();
+  const invalid = structuredClone(initial.family);
+  invalid.unions![0].divorce = { date: "2015" };
+  invalid.people[0].death = "2010";
+  await assert.rejects(archive.patchChanges(archiveChanges(initial.family, invalid),
+    initial.revision, actor), /развода не может быть позже смерти/);
+  assert.deepEqual(await archive.read(), initial);
+
+  delete invalid.people[0].death;
+  await archive.patchChanges(archiveChanges(initial.family, invalid), initial.revision, actor);
+  const divorced = await archive.read();
+  const death = [{ collection: "people" as const, id: "b", field: "death", before: undefined, after: "2010" }];
+  await assert.rejects(archive.patchPeople(death, divorced.revision, actor), /позже смерти/);
+  assert.deepEqual(await archive.read(), divorced);
+  await archive.patchPeople([{ ...death[0], after: "2016" }], divorced.revision, actor);
+  assert.equal((await archive.read()).family.people[1].death, "2016");
 });
 
 test("a later edit from either spouse replaces the saved death ending and undo restores it", () => {

@@ -2,6 +2,162 @@ import { expect, test, type Page, type Locator } from "@playwright/test";
 
 const endpoint = "/api/people/e2e-child/discussion";
 
+function warnsOnUnload(page: Page) {
+  return page.evaluate(() =>
+    !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+}
+
+test("черновик и вложения переживают вкладки и закрытие карточки, после отправки очищаются", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const marker = "Мой черновик";
+  const file = { name: "источник.txt", mimeType: "text/plain", buffer: Buffer.from("текст") };
+  const item = {
+    id: 411, text: "Исходный текст", author: "Автор", createdAt: new Date().toISOString(),
+    editedAt: null, canEdit: true, canDelete: true, attachments: [],
+  };
+  await page.route(`**${endpoint}`, async route => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON();
+      expect(body.text).toBe(marker);
+      expect(body.attachments.files[0].name).toBe(file.name);
+      return route.fulfill({ status: 201, json: { item: { ...item, id: 412, text: marker }, total: 2 } });
+    }
+    return route.fulfill({ json: { items: [item], nextBefore: null, total: 1 } });
+  });
+  const section = await openDiscussion(page);
+  const editor = section.getByRole("textbox", { name: "Сообщение для обсуждения" });
+  const attachment = section.getByRole("button", { name: "Убрать вложение: источник.txt" });
+  const draftSize = section.locator(":scope > form .person-discussion-compose-footer small");
+  await expect(section.getByRole("button", { name: "Редактировать сообщение" })).toBeEnabled();
+  await replaceText(page, editor, marker);
+  await section.locator("input[type=file]").setInputFiles(file);
+  await page.getByRole("tab", { name: "Источники" }).click();
+  await expect.poll(() => warnsOnUnload(page)).toBe(true);
+  await page.getByRole("tab", { name: "Обсуждение" }).click();
+  await expect(draftSize).toHaveText(`${marker.length}/4000`);
+  await expect(attachment).toBeVisible();
+  await section.getByRole("button", { name: "Редактировать сообщение" }).click();
+  const edit = section.getByRole("textbox", { name: "Редактирование сообщения" });
+  await replaceText(page, edit, "Новое содержание");
+  await page.getByRole("button", { name: "Закрыть панель", exact: true }).click();
+  await expect(section).not.toBeVisible();
+  await expect.poll(() => warnsOnUnload(page)).toBe(true);
+  await page.locator('.flow-person[data-person-id="e2e-child"] .flow-person-content').first().click();
+  await page.getByRole("tab", { name: "Обсуждение" }).click();
+  await expect(edit).toContainText("Новое содержание");
+  await section.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(attachment).toBeVisible();
+  await section.getByRole("button", { name: "Отправить", exact: true }).click();
+  await expect(section.locator("article")).toHaveCount(2);
+  await expect(draftSize).toHaveText("0/4000");
+  await expect(attachment).toHaveCount(0);
+  await expect.poll(() => warnsOnUnload(page)).toBe(false);
+});
+
+test("черновик привязан к архиву и снимается при смене пользователя", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const section = await openDiscussion(page);
+  await replaceText(page, section.getByRole("textbox", { name: "Сообщение для обсуждения" }), "Личные записи");
+  await expect.poll(() => warnsOnUnload(page)).toBe(true);
+  const second = await page.context().newPage();
+  try {
+    await second.route("**/a/another-tree/**", route =>
+      route.continue({ url: route.request().url().replace("/a/another-tree", "") }));
+    await second.goto("/a/another-tree/people/e2e-child#discussion");
+    await expect(second.locator(".person-discussion > form .person-discussion-compose-footer small"))
+      .toHaveText("0/4000");
+    expect(await warnsOnUnload(second)).toBe(false);
+  } finally {
+    await second.close();
+  }
+  await page.route("**/api/session", async route => {
+    const response = await route.fetch();
+    const session = await response.json();
+    await route.fulfill({ response, json: { ...session, user: { ...session.user, approved: true, id: "another-user" } } });
+  });
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect(section).not.toBeVisible();
+  await expect.poll(() => warnsOnUnload(page)).toBe(false);
+});
+
+test("ошибка счётчика убирает ожидание до открытия обсуждения, ноль виден", async ({ page }) => {
+  await page.route(`**${endpoint}?count=1`, route => route.fulfill({ status: 503 }));
+  await page.route(`**${endpoint}`, route => route.fulfill({ json: { items: [], nextBefore: null, total: 0 } }));
+  await page.goto("/people/e2e-child");
+  const tab = page.getByRole("tab", { name: "Обсуждение" });
+  await expect(tab).toBeVisible();
+  await expect(tab.locator(".count-badge")).toHaveCount(0);
+  await tab.click();
+  await expect(tab.locator(".count-badge")).toHaveText("0");
+});
+
+test("повторное открытие обсуждения дожидается отправки без дублирования", async ({ page }) => {
+  const item = {
+    id: 19, text: "Отправляю один раз", author: "Автор", createdAt: new Date().toISOString(),
+    editedAt: null, canEdit: true, canDelete: true, attachments: [],
+  };
+  let sent = false;
+  let posts = 0;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**${endpoint}`, async route => {
+    if (route.request().method() === "POST") {
+      posts++;
+      await pending;
+      sent = true;
+      return route.fulfill({ status: 201, json: { item, total: 1 } });
+    }
+    return route.fulfill({ json: { items: sent ? [item] : [], total: sent ? 1 : 0, nextBefore: null } });
+  });
+  const section = await openDiscussion(page);
+  const send = section.getByRole("button", { name: "Отправить", exact: true });
+  try {
+    await replaceText(page, section.getByRole("textbox", { name: "Сообщение для обсуждения" }), item.text);
+    await send.click();
+    await expect.poll(() => posts).toBe(1);
+    await page.getByRole("tab", { name: "О человеке" }).click();
+    await page.getByRole("tab", { name: "Обсуждение" }).click();
+    await expect(send).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(section.locator("article")).toContainText(item.text);
+  await expect(section.locator(":scope > form .person-discussion-compose-footer small")).toHaveText("0/4000");
+  expect(posts).toBe(1);
+});
+
+test("правка после возвращения отличает актуальный текст от сокращённого превью", async ({ page }) => {
+  const item = {
+    id: 52, text: "Первая версия", author: "Автор", createdAt: new Date().toISOString(),
+    editedAt: null, canEdit: true, canDelete: true, attachments: [],
+  };
+  const updated = {
+    ...item, editedAt: new Date().toISOString(),
+    text: "а".repeat(2000) + " Конец новой версии",
+  };
+  let changed = false;
+  let fullLoads = 0;
+  await page.route(`**${endpoint}`, route => route.fulfill({ json: {
+    items: [changed ? { ...updated, text: updated.text.slice(0, 2000), textTruncated: true } : item],
+    total: 1, nextBefore: null,
+  } }));
+  await page.route(`**${endpoint}/${item.id}`, route => {
+    fullLoads++;
+    return route.fulfill({ json: { item: updated } });
+  });
+  const section = await openDiscussion(page);
+  await section.getByRole("button", { name: "Редактировать сообщение" }).click();
+  const editor = section.getByRole("textbox", { name: "Редактирование сообщения" });
+  await replaceText(page, editor, "Мой черновик");
+  await page.getByRole("tab", { name: "О человеке" }).click();
+  changed = true;
+  await page.getByRole("tab", { name: "Обсуждение" }).click();
+  await expect(editor).toContainText("Мой черновик");
+  await section.getByRole("button", { name: "Загрузить актуальный текст" }).click();
+  await expect(editor).toContainText("Конец новой версии");
+  expect(fullLoads).toBe(1);
+});
+
 test("discussion expands a preview on demand, retries failures and edits the full message", async ({ page }) => {
   const preview = "Начало ".repeat(250).padEnd(2000, "а");
   const full = preview + " Хвост полного сообщения";

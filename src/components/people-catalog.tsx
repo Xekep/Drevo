@@ -49,8 +49,9 @@ export function PeopleCatalog({
         </div>
         <div className="people-directory-actions">
           <label>
-            Порядок
+            <span>Порядок</span>
             <select
+              aria-label="Порядок"
               value={sort}
               onChange={(e) => setSort(e.target.value as PeopleSort)}
             >

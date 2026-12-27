@@ -14,7 +14,7 @@ import {
   isArchiveOwner,
 } from "../domain";
 import { UnionSourcesEditor } from "./union-sources-editor.tsx";
-import { completeMarriageEndings, marriageDeathEnding } from "../domain/family-unions.ts";
+import { completeMarriageEndings, marriageDeathEnding, validateChangedUnionEndings } from "../domain/family-unions.ts";
 
 const names = {
   marriage: "Брак",
@@ -140,8 +140,10 @@ export function FamilyUnionsPanel({
             ...normalizeCalendarDate(normalized[key]!.date, normalized[key]!.dateJulian) };
         next.push(normalized);
       }
-      await save(completeMarriageEndings({ ...family, unions: next },
-        (union) => union.id === draft.id));
+      const updated = completeMarriageEndings({ ...family, unions: next },
+        (union) => union.id === draft.id);
+      validateChangedUnionEndings(family, updated);
+      await save(updated);
       setDraft(null);
       setSourcesReset(false);
       setAssessmentReset(false);

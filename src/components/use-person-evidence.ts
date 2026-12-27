@@ -30,10 +30,13 @@ export function usePersonEvidence(
   useEffect(() => {
     const navigate = () => {
       if (
-        archiveEntityAt(window.location.pathname)?.id !== person.id ||
-        !evidenceHash.test(window.location.hash)
-      )
+        archiveEntityAt(window.location.pathname)?.id !== person.id
+      ) return;
+      if (canDiscuss && window.location.hash === "#discussion") {
+        setTab("discussion");
         return;
+      }
+      if (!evidenceHash.test(window.location.hash)) return;
       focused.current = "";
       setTab(
         window.location.hash.startsWith("#drevo-source-") ? "sources" : "bio",
@@ -42,7 +45,7 @@ export function usePersonEvidence(
     };
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
-  }, [person.id]);
+  }, [person.id, canDiscuss]);
   useEffect(() => {
     const hash = window.location.hash;
     const target = hash.slice(1);
@@ -70,5 +73,13 @@ export function usePersonEvidence(
       if (!applied && focused.current === target) focused.current = "";
     };
   }, [person, unions, tab, navigation]);
-  return { tab, setTab, content };
+  function selectTab(next: PersonTab) {
+    // A second click on an identical fragment does not fire hashchange.
+    if (next !== "discussion" && location.hash === "#discussion" &&
+        archiveEntityAt(location.pathname)?.id === person.id) {
+      history.replaceState(history.state, "", location.pathname + location.search);
+    }
+    setTab(next);
+  }
+  return { tab, setTab: selectTab, content };
 }

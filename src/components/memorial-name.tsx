@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import doveAtlas from "../assets/memorial-dove-drawn.png";
+import doveAtlas from "../assets/memorial-dove-flight.webp";
+import sittingDove from "../assets/memorial-dove-still.webp";
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 // Области оригинального атласа; рисунки совмещены по положению головы.
@@ -33,6 +34,8 @@ export function MemorialName({ children }: { children: ReactNode }) {
     const stop = () => window.cancelAnimationFrame(timer);
     const still = () => {
       stop();
+      begun = true;
+      running = false;
       setFlight({ phase: "still", frame: 0 });
     };
     const tick = (now: number) => {
@@ -79,8 +82,9 @@ export function MemorialName({ children }: { children: ReactNode }) {
       // Обратное переключение не запускает его повторно.
       if (media.matches) still();
     };
+    // No atlas preload or visibility observers for the stationary pose.
+    if (media.matches) return still();
     media.addEventListener("change", change);
-    if (media.matches) still();
     const observer = new IntersectionObserver(
       ([entry]) => {
         intersecting = entry.isIntersecting && entry.intersectionRatio >= 0.35;
@@ -102,14 +106,12 @@ export function MemorialName({ children }: { children: ReactNode }) {
       begin();
     };
     image.onload = loaded;
-    // A failed preload must not leave the memorial permanently hidden. The
-    // nested SVG image can still be served from cache or finish separately.
-    image.onerror = loaded;
+    image.onerror = () => { if (!disposed) still(); };
     image.src = doveAtlas;
-    if (image.complete) loaded();
+    if (image.complete && image.naturalWidth) loaded();
     // decode() is reliable on mobile browsers that can skip a cached load
     // event; onload remains the fallback for older engines.
-    void image.decode?.().then(loaded, loaded);
+    void image.decode?.().then(loaded, () => {});
     return () => {
       disposed = true;
       stop();
@@ -146,7 +148,13 @@ export function MemorialName({ children }: { children: ReactNode }) {
             viewBox={`${pose.x} ${pose.y} ${pose.w} ${pose.h}`}
             overflow="hidden"
           >
-            <image href={doveAtlas} width="1254" height="1254" />
+            {flight.phase === "still" && (
+              <image href={sittingDove} x={pose.x} y={pose.y} width={pose.w} height={pose.h}
+                preserveAspectRatio="none" />
+            )}
+            {flight.phase === "flying" && (
+              <image href={doveAtlas} width="1254" height="1254" />
+            )}
           </svg>
         </svg>
       </span>

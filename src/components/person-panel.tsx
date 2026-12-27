@@ -1,8 +1,10 @@
 import { externalLinkAttributes } from "../shared/external-links.ts";
-import { archiveFetch } from "../data/archive-fetch.ts";
-import { archiveResourceUrl, scopedArchivePath } from "../data/archive-context.ts";
+import { personRelatives } from "../domain/person-relatives.ts";
+import { usePersonDocuments } from "./use-person-documents";
+import { LoadMore } from "./load-more";
+import { archiveResourceUrl, pinnedArchivePath } from "../data/archive-context.ts";
 import { archiveDocumentPath } from "../domain/archive-routes.ts";
-import { lazy, Suspense, useEffect, useState, useMemo, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import { usePersonEvidence } from "./use-person-evidence";
 import { researchEvidenceAnchor } from "../domain/research-evidence";
 import { julianInputLabel } from "../domain/calendar-dates";
@@ -16,10 +18,8 @@ import {
 } from "lucide-react";
 import {
   ageLabel,
-  analyzeKinship,
   dateLabel,
   dateYear,
-  edgeLabel,
   ERAS,
   resolvedSex,
   safeUrl,
@@ -157,115 +157,16 @@ export function PersonPanel({
 }) {
   const { tab, setTab, content: evidenceContent } = usePersonEvidence(person, unions, canDiscuss);
   const discussionCount = useDiscussionCount(person.id, canDiscuss);
-  const [documents, setDocuments] = useState<{
-    personId: string;
-    retry: number;
-    items: Array<{ id: string; title: string }>;
-    error: string;
-  }>({ personId: "", retry: -1, items: [], error: "" });
-  const [documentCount, setDocumentCount] = useState<{
-    personId: string;
-    retry: number;
-    total: number;
-  }>({ personId: "", retry: -1, total: 0 });
-  const [documentRetry, setDocumentRetry] = useState(0);
-  useEffect(() => {
-    if (!canLoadDocuments) return;
-    const request = new AbortController();
-    void (async () => {
-      try {
-        const response = await archiveFetch(
-          `/api/documents?personId=${encodeURIComponent(person.id)}&limit=1`,
-          { signal: request.signal },
-        );
-        if (!response.ok) return;
-        const page = (await response.json()) as { total: number };
-        if (!request.signal.aborted)
-          setDocumentCount({
-            personId: person.id,
-            retry: documentRetry,
-            total: page.total,
-          });
-      } catch {
-        // The sources tab shows a retryable error if the document list fails.
-      }
-    })();
-    return () => request.abort();
-  }, [person.id, documentRetry, canLoadDocuments]);
-  useEffect(() => {
-    if (tab !== "sources" || !canLoadDocuments) return;
-    const request = new AbortController();
-    void (async () => {
-      try {
-        const items: Array<{ id: string; title: string }> = [];
-        let total = 0;
-        do {
-          const response = await archiveFetch(
-            `/api/documents?personId=${encodeURIComponent(person.id)}&offset=${items.length}&limit=100`,
-            { signal: request.signal },
-          );
-          if (!response.ok)
-            throw new Error("Не удалось загрузить документы");
-          const page = (await response.json()) as {
-            total: number;
-            items: Array<{ id: string; title: string }>;
-          };
-          total = page.total;
-          if (!page.items.length && items.length < total)
-            throw new Error("Не удалось загрузить все документы");
-          items.push(...page.items);
-        } while (items.length < total);
-        if (!request.signal.aborted)
-          setDocuments({
-            personId: person.id,
-            retry: documentRetry,
-            items,
-            error: "",
-          });
-      } catch (reason) {
-        if (!request.signal.aborted)
-          setDocuments({
-            personId: person.id,
-            retry: documentRetry,
-            items: [],
-            error:
-              reason instanceof Error
-                ? reason.message
-                : "Не удалось загрузить документы",
-          });
-      }
-    })();
-    return () => request.abort();
-  }, [person.id, tab, documentRetry, canLoadDocuments]);
-  const documentsCurrent =
-    documents.personId === person.id && documents.retry === documentRetry;
-  const personDocuments = documentsCurrent ? documents.items : [];
-  const documentsLoading = canLoadDocuments && !documentsCurrent;
-  const personDocumentCount =
-    documentsCurrent && !documents.error
-      ? documents.items.length
-      : documentCount.personId === person.id &&
-          documentCount.retry === documentRetry
-        ? documentCount.total
-        : 0;
+  const documents = usePersonDocuments(person.id, people, canLoadDocuments, tab === "sources");
   const sourceUnions = useMemo(() => {
     const ids = new Set(people.map(p => p.id));
     return unions?.filter(union => union.participants.every(id => ids.has(id)));
   }, [people, unions]);
-  const sources = collectPersonSources(person, sourceUnions);
-  const relatives = people.filter(
-    (p) =>
-      links?.some(
-        (l) =>
-          (l.from === person.id && l.to === p.id) ||
-          (l.to === person.id && l.from === p.id),
-      ) ||
-      person.parents.includes(p.id) ||
-      person.spouses.includes(p.id) ||
-      p.spouses.includes(person.id) ||
-      p.parents.includes(person.id) ||
-      (p.id !== person.id &&
-        p.parents.some((id) => person.parents.includes(id))),
+  const sources = useMemo(() => collectPersonSources(person, sourceUnions), [person, sourceUnions]);
+  const today = new Date().toISOString().slice(0, 10);
+  const relatives = useMemo(
+    () => personRelatives(person, people, links, unions, today),
+    [person, people, links, unions, today],
   );
   return (
     <>
@@ -359,7 +260,7 @@ export function PersonPanel({
         >
           Источники{" "}
           <span className="count-badge">
-            {sources.length + personDocumentCount}
+            {sources.length + documents.count}
           </span>
         </button>
         {canDiscuss && (
@@ -373,7 +274,9 @@ export function PersonPanel({
             onClick={() => setTab("discussion")}
           >
             Обсуждение{" "}
-            <span className="count-badge">{discussionCount.count ?? "…"}</span>
+            {discussionCount.count !== null && (
+              <span className="count-badge">{discussionCount.count ?? "…"}</span>
+            )}
           </button>
         )}
       </div>
@@ -444,23 +347,19 @@ export function PersonPanel({
                 Семейные связи <span>{relatives.length}</span>
               </h3>
               {relatives.length ? (
-                relatives.map((p) => (
+                relatives.map(({ person: p, label, links: pair }) => (
                   <button key={p.id} onClick={() => onSelect(p.id)}>
                     <Avatar person={p} />
                     <span>
                       <b>
                         {p.name} {p.surname}
                       </b>
-                      <small>
-                        {analyzeKinship(person, p, people, links, unions).roles?.[1]
-                          .term || edgeLabel(person, p, links)}
-                      </small>
-                      {links?.filter((link) => link.confidence &&
-                        ((link.from === person.id && link.to === p.id) ||
-                          (link.to === person.id && link.from === p.id)))
-                        .map((link) => <small key={link.id}>
-                          Оценка связи «{CONNECTION_NAMES[link.type]}»: {CLAIM_CONFIDENCE_LABELS[link.confidence!]}
-                        </small>)}
+                      <small>{label}</small>
+                      {pair.map((link) => link.confidence && (
+                        <small key={link.id}>
+                          Оценка связи «{CONNECTION_NAMES[link.type]}»: {CLAIM_CONFIDENCE_LABELS[link.confidence]}
+                        </small>
+                      ))}
                     </span>
                     <ChevronRight size={13} />
                   </button>
@@ -486,23 +385,23 @@ export function PersonPanel({
         ) : (
           <>
             <div className="section-label">ДОКУМЕНТЫ И СВИДЕТЕЛЬСТВА</div>
-            {documentsLoading && (
+            {documents.loading && (
               <p className="muted-copy" role="status">
                 Загружаем документы…
               </p>
             )}
-            {documentsCurrent && documents.error && (
+            {documents.error && (
               <div role="alert">
                 <p className="muted-copy">{documents.error}</p>
                 <button
                   type="button"
-                  onClick={() => setDocumentRetry((value) => value + 1)}
+                  onClick={documents.retry}
                 >
                   Повторить
                 </button>
               </div>
             )}
-            {personDocuments.map((document) => (
+            {documents.items.map((document) => (
               <div className="source-card" key={document.id}>
                 <div className="source-type">
                   <FileText size={13} />
@@ -510,13 +409,20 @@ export function PersonPanel({
                 </div>
                 <h3>{document.title}</h3>
                 <a
-                  href={scopedArchivePath(archiveDocumentPath(person.id, document.id))}
+                  href={pinnedArchivePath(archiveDocumentPath(person.id, document.id))}
                 >
                   Открыть файл
                   <ArrowUpRight size={12} />
                 </a>
               </div>
             ))}
+            {documents.hasMore && (
+              <LoadMore
+                label={`Показать ещё документы · ${documents.count - documents.items.length}`}
+                busy={documents.loadingMore}
+                onMore={documents.more}
+              />
+            )}
             {sources.length ? (
               sources.map((s, i) => (
                 <div
@@ -554,15 +460,15 @@ export function PersonPanel({
                     )
                   )}
                   {canLoadDocuments && s.documentId && (
-                    <a href={scopedArchivePath(archiveDocumentPath(null, s.documentId, s.documentPage))}>
+                    <a href={pinnedArchivePath(archiveDocumentPath(null, s.documentId, s.documentPage))}>
                       Открыть документ
                       <ArrowUpRight size={12} />
                     </a>
                   )}
                 </div>
               ))
-            ) : !personDocuments.length &&
-              !documentsLoading &&
+            ) : !documents.items.length &&
+              !documents.loading &&
               !documents.error ? (
               <div className="empty-sources">
                 <BookOpen size={28} strokeWidth={1} />

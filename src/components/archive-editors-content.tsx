@@ -57,7 +57,7 @@ import { PortraitCropper } from "./portrait-cropper";
 import type { PortraitRegion } from "../domain/portrait-crop";
 import { photoLabel } from "../domain/photo-metadata";
 import { mediaPreview } from "../data/media-preview";
-import { applyPersonDraft, rebasePersonDraft } from "../domain/person-draft";
+import { rebasePersonDraft } from "../domain/person-draft";
 import { normalizePersonText } from "../domain/person-text.ts";
 import { preserveBirthSurnameClaim, preserveOccupationClaim } from "../domain/person-fact-alternatives";
 import {
@@ -465,11 +465,10 @@ export function PersonEditor({
         current.people.find((item) => item.id === draft.id),
         p,
       );
-      // Remove explicit union records before removing a spouse connection that
-      // they protect. Both changes still use the same archive save/undo entry.
-      let next = applyPersonDraft(
-        applyPersonUnionDrafts(current, p.id, baselineUnions, unionDrafts, removedUnionIds),
-        p, removedConnections);
+      let next = applyPersonUnionDrafts(
+        current, { person: p, removed: removedConnections },
+        baselineUnions, unionDrafts, removedUnionIds,
+      );
       if (!person && relativeTo) {
         next =
           relationship === "child"

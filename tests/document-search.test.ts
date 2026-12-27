@@ -95,6 +95,7 @@ test("document search ranks all words before pagination without loading the full
       assert.equal(response.status, 200, await response.clone().text());
       return (await response.json()) as {
         total: number;
+        version: string;
         items: Array<{ id: string }>;
       };
     };
@@ -105,7 +106,9 @@ test("document search ranks all words before pagination without loading the full
       rankedSearchIds,
     );
     const page1 = await search("чепчугов павел", "&limit=2");
-    const page2 = await search("чепчугов павел", "&limit=2&offset=2");
+    assert.match(page1.version, /^[a-f0-9]{64}$/);
+    const page2 = await search("чепчугов павел", `&limit=2&offset=2&version=${page1.version}`);
+    assert.equal(page1.version, page2.version);
     const page3 = await search("чепчугов павел", "&limit=2&offset=4");
     assert.equal(page1.total, 5);
     assert.equal(page2.total, 5);
@@ -137,6 +140,23 @@ test("document search ranks all words before pagination without loading the full
       unfiltered.items.map((item) => item.id),
       searchDocuments.toReversed().map((item) => item.id),
     );
+    // The total is unchanged, but this entry now belongs on another page.
+    const writer = new DatabaseSync(file);
+    try {
+      writer.prepare("UPDATE documents SET created_at=? WHERE id=?")
+        .run("2099-01-01", searchDocuments[0].id);
+    } finally {
+      writer.close();
+    }
+    const stale = await fetch(
+      `${base}/api/documents?offset=2&version=${unfiltered.version}`,
+    );
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).code, "DOCUMENT_LIST_CHANGED");
+    const fresh = await search("");
+    assert.equal(fresh.total, unfiltered.total);
+    assert.notEqual(fresh.version, unfiltered.version);
+    assert.equal(fresh.items[0].id, searchDocuments[0].id);
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

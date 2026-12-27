@@ -1,3 +1,4 @@
+import type { DocumentCatalogPage } from "../shared/document-catalog.ts";
 import { storedBranchRootKey } from "./branch-root-ids.ts";
 import { enforceUserStorageLimit } from "./storage-limits.ts";
 import { httpByteRange } from "./http-byte-range.ts";
@@ -983,37 +984,50 @@ export function documentsHttp({
         );
         args.push(JSON.stringify(access.ids), access.userId || "");
       }
-      const search = query
-        ? documentSearchQuery(
-            query,
-            access.scoped ? access.people : await documentSearchPeople(db),
-            db.kind,
-          )
-        : null;
-      if (search) {
-        conditions.push(search.condition);
-        args.push(...search.args);
-      }
-      const where = conditions.length
-        ? ` WHERE ${conditions.join(" AND ")}`
-        : "";
-      const total = Number(
-        (
-          (await db
-            .prepare(
-              `SELECT count(*) AS count FROM documents d${where}`,
-              `SELECT count(*) AS count FROM documents d${where}`,
+      const requestedVersion = url.searchParams.get("version");
+      // Count, relevance and rows must all describe the same database snapshot.
+      const page = await db.transaction(async () => {
+        const search = query
+          ? documentSearchQuery(
+              query,
+              access.scoped ? access.people : await documentSearchPeople(db),
+              db.kind,
             )
-            .get(...args)) as { count: number }
-        ).count,
-      );
-      const order = `${search ? `${search.order},` : ""}d.created_at DESC,d.id DESC`;
-      const rows = (await db
-        .prepare(
-          `SELECT d.* FROM documents d${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
-          `SELECT d.* FROM documents d${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
-        )
-        .all(...args, ...(search?.orderArgs || []), limit, offset)) as Row[];
+          : null;
+        if (search) {
+          conditions.push(search.condition);
+          args.push(...search.args);
+        }
+        const where = conditions.length ? ` WHERE ${conditions.join(" AND ")}` : "";
+        const order = `${search ? `${search.order},` : ""}d.created_at DESC,d.id DESC`;
+        const orderArgs = search?.orderArgs || [];
+        // Include the actual order, not just the count: a delete and an insert
+        // can cancel each other out, and a title edit can change relevance.
+        const summary = await db.prepare(
+          `SELECT count(*) AS count,
+            group_concat(json_array(d.id,d.title),'' ORDER BY ${order}) AS stamp
+            FROM documents d${where}`,
+          `SELECT count(*) AS count,
+            md5(string_agg(md5(json_build_array(d.id,d.title)::text),'' ORDER BY ${order})) AS stamp
+            FROM documents d${where}`,
+        ).get(...orderArgs, ...args);
+        const total = Number(summary!.count);
+        const version = createHash("sha256")
+          .update(JSON.stringify([db.archiveId, access.scope, personId, query, total]))
+          .update(String(summary!.stamp ?? ""))
+          .digest("hex");
+        if (requestedVersion && requestedVersion !== version) return null;
+        const sql = `SELECT d.* FROM documents d${where} ORDER BY ${order} LIMIT ? OFFSET ?`;
+        const rows = (await db.prepare(sql, sql)
+          .all(...args, ...orderArgs, limit, offset)) as Row[];
+        return { rows, total, version, where };
+      }, true);
+      if (!page)
+        return json(res, 409, {
+          code: "DOCUMENT_LIST_CHANGED",
+          error: "Список документов изменился. Обновите результаты.",
+        });
+      const { rows, total, version, where } = page;
       const links = await associations(rows.map((row) => row.id));
       const citations = await readerCitations(
         access,
@@ -1030,6 +1044,7 @@ export function documentsHttp({
         return json(res, 403, { error: "Доступ к документам изменился" });
       const value = {
         total,
+        version,
         items: rows.map((row) =>
           listedDocument(
             row,
@@ -1042,7 +1057,7 @@ export function documentsHttp({
             citations.parents,
           ),
         ),
-      };
+      } satisfies DocumentCatalogPage<ReturnType<typeof listedDocument>>;
       const result = await deliverMetadata(
         req,
         res,

@@ -1,7 +1,7 @@
 import { archiveFetch } from "../data/archive-fetch.ts";
 import { useEffect, useRef, useState } from "react";
 import { Pencil, Send, Trash2 } from "lucide-react";
-import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import { useDiscussionDraft } from "./discussion/discussion-drafts";
 import { archiveTargetPath } from "../domain/archive-links";
 import { scopedArchivePath } from "../data/archive-context";
 import {
@@ -34,23 +34,19 @@ export function PersonDiscussion({
 }) {
   const [items, setItems] = useState<Comment[]>([]);
   const [nextBefore, setNextBefore] = useState<number | null>(null);
-  const [draft, setDraft] = useState("");
-  const [draftFiles, setDraftFiles] = useState<File[]>([]);
+  const { text: draft, files: draftFiles, editing, saving, patch, setEditing } =
+    useDiscussionDraft(personId, readOnly);
   const [gallery, setGallery] = useState<{
     files: CommentAttachment[];
     id: string;
   } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState(false);
+  const [localPending, setPending] = useState(false);
+  const pending = saving || localPending;
+  const waitingForSave = loading && saving;
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [retry, setRetry] = useState(0);
-  const [editing, setEditing] = useState<{
-    original: Comment;
-    text: string;
-    keep: string[];
-    files: File[];
-  } | null>(null);
   const endpoint = `/api/people/${encodeURIComponent(personId)}/discussion`;
   const detailRequests = useRef<AbortController | null>(null);
   const morePending = useRef(false);
@@ -59,16 +55,10 @@ export function PersonDiscussion({
     detailRequests.current = controller;
     return () => controller.abort();
   }, [endpoint]);
-  useUnsavedChanges(
-    !!draft.trim() ||
-      draftFiles.length > 0 ||
-      (!!editing &&
-        (editing.text !== editing.original.text ||
-          editing.files.length > 0 ||
-          editing.keep.length !== (editing.original.attachments || []).length)),
-  );
 
   useEffect(() => {
+    // A remounted discussion must read after an in-flight submission completes.
+    if (waitingForSave) return;
     const controller = new AbortController();
     void archiveFetch(endpoint, {
       signal: controller.signal,
@@ -94,7 +84,16 @@ export function PersonDiscussion({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [endpoint, retry, onCountChange]);
+  }, [endpoint, retry, onCountChange, waitingForSave]);
+
+  function rememberItem(latest: Comment) {
+    // A restored edit can concern a comment outside the newly loaded page.
+    setItems((current) =>
+      current.some((item) => item.id === latest.id)
+        ? current.map((item) => (item.id === latest.id ? latest : item))
+        : [latest, ...current],
+    );
+  }
 
   async function request(
     url: string,
@@ -112,12 +111,7 @@ export function PersonDiscussion({
       total?: number;
     };
     if (!response.ok) {
-      if (response.status === 409 && result.item) {
-        const latest = result.item;
-        setItems((current) =>
-          current.map((item) => (item.id === latest.id ? latest : item)),
-        );
-      }
+      if (response.status === 409 && result.item) rememberItem(result.item);
       throw new Error(result.error || "Не удалось выполнить действие");
     }
     if (result.total !== undefined) onCountChange(result.total);
@@ -136,7 +130,7 @@ export function PersonDiscussion({
   }
 
   async function beginEdit(item: Comment) {
-    if (pending || editing) return;
+    if (pending || (editing && editing.original.id !== item.id)) return;
     setPending(true);
     setError("");
     try {
@@ -160,7 +154,7 @@ export function PersonDiscussion({
       editing
     )
       return;
-    setPending(true);
+    patch({ saving: true });
     setError("");
     try {
       const result = await request(endpoint, "POST", {
@@ -169,8 +163,7 @@ export function PersonDiscussion({
       });
       const item = result.item;
       if (item) setItems((current) => [item, ...current]);
-      setDraft("");
-      setDraftFiles([]);
+      patch({ text: "", files: [] });
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -178,7 +171,7 @@ export function PersonDiscussion({
           : "Не удалось отправить сообщение",
       );
     } finally {
-      setPending(false);
+      patch({ saving: false });
     }
   }
 
@@ -190,7 +183,7 @@ export function PersonDiscussion({
       editing.text.length > MAX_COMMENT_LENGTH
     )
       return;
-    setPending(true);
+    patch({ saving: true });
     setError("");
     try {
       const result = await request(
@@ -205,11 +198,7 @@ export function PersonDiscussion({
           },
         },
       );
-      const saved = result.item;
-      if (saved)
-        setItems((current) =>
-          current.map((item) => (item.id === saved.id ? saved : item)),
-        );
+      if (result.item) rememberItem(result.item);
       setEditing(null);
     } catch (reason) {
       setError(
@@ -218,7 +207,7 @@ export function PersonDiscussion({
           : "Не удалось сохранить сообщение",
       );
     } finally {
-      setPending(false);
+      patch({ saving: false });
     }
   }
 
@@ -267,6 +256,11 @@ export function PersonDiscussion({
     }
   }
 
+  // The edited message can be below the first page after reopening a card.
+  const visibleItems = editing && !items.some(item => item.id === editing.original.id)
+    ? [editing.original, ...items]
+    : items;
+
   return (
     <section className="person-discussion" aria-label="Обсуждение человека">
       {!readOnly && <form
@@ -279,12 +273,12 @@ export function PersonDiscussion({
           label="Сообщение для обсуждения"
           value={draft}
           disabled={loading || pending || !!editing}
-          onChange={setDraft}
+          onChange={(text) => patch({ text })}
           onSubmit={() => void send()}
         />
         <AttachmentComposer
           files={draftFiles}
-          onChange={setDraftFiles}
+          onChange={(files) => patch({ files })}
           disabled={loading || pending || !!editing}
           onError={setError}
         />
@@ -325,9 +319,9 @@ export function PersonDiscussion({
       )}
       {loading ? (
         <p className="muted-copy">Загружаем обсуждение…</p>
-      ) : items.length ? (
+      ) : visibleItems.length ? (
         <div className="person-discussion-list">
-          {items.map((item) => (
+          {visibleItems.map((item) => (
             <article
               key={item.id}
               data-comment-id={item.id}
@@ -393,17 +387,7 @@ export function PersonDiscussion({
                       <button
                         type="button"
                         disabled={pending}
-                        onClick={() => {
-                          setEditing({
-                            original: item,
-                            text: item.text,
-                            keep: (item.attachments || []).map(
-                              (file) => file.id,
-                            ),
-                            files: [],
-                          });
-                          setError("");
-                        }}
+                        onClick={() => void beginEdit(item)}
                       >
                         Загрузить актуальный текст
                       </button>

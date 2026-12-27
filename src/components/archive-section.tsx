@@ -74,6 +74,7 @@ type Props = {
   documentId: string | null;
   documentPage?: number;
   onSelectDocument: (id: string | null) => void;
+  onClearDocumentFilter: () => void;
   personFilter: string | null;
   yearFilter: string | null;
   onSelectPhotoAlbum: (
@@ -187,6 +188,8 @@ export function ArchiveSection(props: Props) {
   else if (props.view === "documents")
     content = (
       <DocumentsCatalog
+        key={props.documentPersonFilter ?? ""}
+        onClearDocumentFilter={props.onClearDocumentFilter}
         mayEdit={props.mayEdit}
         allowUnlinked={props.documentPersonFilter === null}
         personFilter={props.documentPersonFilter}
