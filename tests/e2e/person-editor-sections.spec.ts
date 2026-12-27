@@ -68,6 +68,29 @@ async function editor(
   return () => family;
 }
 
+test("новая дата смерти ограничивает дату развода при сохранении той же карточки", async ({ page }) => {
+  const read = await editor(page);
+  const form = page.locator(".person-editor-form");
+  await form.locator("[data-field=death]").fill("2010");
+  const marriage = form.locator(".person-marriages-editor");
+  await marriage.locator(":scope > summary").click();
+  await marriage.getByRole("combobox", { name: "Супруг / супруга" }).click();
+  await marriage.getByRole("option").first().click();
+  await marriage.getByLabel("Дата брака", { exact: true }).fill("1990");
+  const divorce = marriage.getByLabel("Дата развода", { exact: true });
+  await divorce.fill("2015");
+  await savePersonDetails(page);
+  await expect(form.locator(".form-error")).toContainText("позже смерти супруга");
+  await expect(divorce).toHaveValue("2015");
+  expect(read().unions).toEqual([]);
+  await divorce.fill("2008");
+  await savePersonDetails(page);
+  await expect(form).toHaveCount(0);
+  expect(read().people.find(person => person.id === "e2e-child")?.death).toBe("2010");
+  expect(read().unions?.[0].divorce?.date).toBe("2008");
+  expect(read().unions?.[0].ending).toBeUndefined();
+});
+
 test("старый стиль сохраняет исходную дату и показывает пересчёт после повторного открытия", async ({ page }) => {
   const read = await editor(page);
   const form = page.locator(".person-editor-form");

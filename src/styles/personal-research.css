@@ -270,20 +270,6 @@
   max-height: 180px;
   overflow: auto;
 }
-.document-item-row:has(> .bookmark-button) .document-item {
-  padding-right: 60px;
-}
-.document-item-row.can-edit:has(> .bookmark-button) .document-item {
-  padding-right: 144px;
-}
-.document-item-row > .bookmark-button {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-}
-.document-item-row.can-edit > .bookmark-button {
-  right: 94px;
-}
 @media (max-width: 600px) {
   .people-filter-row {
     display: grid;

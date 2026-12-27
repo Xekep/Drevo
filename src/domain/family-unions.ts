@@ -53,6 +53,31 @@ export function completeMarriageEndings(
   return changed ? { ...family, unions } : family;
 }
 
+/** Compare the resulting dates, not an intermediate step in a multi-field edit.
+ * An unrelated edit must not invalidate older imported evidence. */
+export function validateChangedUnionEndings(before: Family, after: Family) {
+  if (!after.unions?.length) return;
+  const previous = new Map(before.unions?.map((union) => [union.id, union]));
+  const oldDeaths = new Map(before.people.map((person) => [person.id, person.death]));
+  const deaths = new Map(after.people.map((person) => [person.id, person.death]));
+  for (const union of after.unions) {
+    const key = union.divorce ? "divorce" : "ending";
+    const end = union[key]?.date;
+    if (!end) continue;
+    const old = previous.get(union.id);
+    const unchanged = old?.[key]?.date === end && old.type === union.type &&
+      old.participants.every(id => union.participants.includes(id));
+    for (const id of union.participants) {
+      const death = deaths.get(id);
+      if (!death || (unchanged && oldDeaths.get(id) === death)) continue;
+      if (dateBound(end, false) > dateBound(death, true))
+        throw new Error(key === "divorce"
+          ? "Дата развода не может быть позже смерти супруга. Проверьте даты смерти и развода."
+          : "Окончание союза не может быть позже смерти супруга. Проверьте обе даты.");
+    }
+  }
+}
+
 /** An undated or person-only event cannot identify a particular union's status. */
 export function unionStatus(
   union: FamilyUnion,

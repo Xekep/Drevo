@@ -5,6 +5,9 @@ import {
   useUnsavedChanges,
 } from "../hooks/useUnsavedChanges";
 import { archiveFetch } from "../data/archive-fetch.ts";
+import { pinnedArchivePath } from "../data/archive-context.ts";
+import { ArchiveLink } from "./archive-link";
+import { useDocumentCatalog } from "./use-document-catalog";
 import { BookmarkButton } from "./personal-bookmarks";
 import {
   useCallback,
@@ -64,8 +67,6 @@ export type ListedDocument = DocumentDetails & {
   }>;
 };
 
-type DocumentCatalogPage = { items: ListedDocument[]; total: number };
-const PAGE_SIZE = 30;
 const documentSize = (bytes: number) =>
   bytes >= 1024 * 1024
     ? `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} МБ`
@@ -89,6 +90,7 @@ export function DocumentsCatalog({
   documentId,
   documentPage,
   onSelectDocument,
+  onClearDocumentFilter,
   people,
   onDirtyChange,
 }: {
@@ -98,22 +100,24 @@ export function DocumentsCatalog({
   documentId: string | null;
   documentPage?: number;
   onSelectDocument: (id: string | null) => void;
+  onClearDocumentFilter: () => void;
   people: Person[];
   onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const [documents, setDocuments] = useState<ListedDocument[]>([]);
-  const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision(value => value + 1);
+  const { items: documents, total, loading, error, loadMore } =
+    useDocumentCatalog({ query, personId: personFilter, revision });
   const [selected, setSelected] = useState<ListedDocument | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [accessError, setAccessError] = useState("");
   const [directFailure, setDirectFailure] = useState<{
     id: string;
     message: string;
   } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState("");
-  const controller = useRef<AbortController | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
@@ -254,51 +258,6 @@ export function DocumentsCatalog({
     };
   }, [mayEdit, uploading, chooseFile]);
 
-  const load = useCallback(
-    async (offset: number) => {
-      controller.current?.abort();
-      const request = new AbortController();
-      controller.current = request;
-      if (!offset) {
-        setDocuments([]);
-        setTotal(0);
-      }
-      setLoading(true);
-      setError("");
-      try {
-        const response = await archiveFetch(
-          `/api/documents?offset=${offset}&limit=${PAGE_SIZE}&q=${encodeURIComponent(query.trim())}${personFilter !== null ? `&personId=${encodeURIComponent(personFilter)}` : ""}`,
-          { signal: request.signal },
-        );
-        if (!response.ok) throw new Error("Не удалось загрузить документы");
-        const page = (await response.json()) as DocumentCatalogPage;
-        if (request.signal.aborted) return;
-        setTotal(page.total);
-        setDocuments((current) =>
-          offset ? [...current, ...page.items] : page.items,
-        );
-      } catch (reason) {
-        if (!request.signal.aborted)
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Не удалось загрузить документы",
-          );
-      } finally {
-        if (!request.signal.aborted) setLoading(false);
-      }
-    },
-    [query, personFilter],
-  );
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => void load(0), query ? 180 : 0);
-    return () => {
-      window.clearTimeout(timer);
-      controller.current?.abort();
-    };
-  }, [load, query]);
-
   useEffect(() => {
     if (!documentId) return;
     if (selected?.id === documentId) return;
@@ -418,7 +377,7 @@ export function DocumentsCatalog({
       setSelectedPeople([]);
       setEventLinks([]);
       setPages([]);
-      void load(0);
+      refresh();
     } catch (reason) {
       setUploadError(
         reason instanceof Error
@@ -513,13 +472,13 @@ export function DocumentsCatalog({
         throw new Error(result.error || "Не удалось сохранить документ");
       if (result.accessChanged) {
         setEditing(null);
-        setError(
+        setAccessError(
           "Изменения сохранены, но доступ изменился. Не повторяйте запрос; войдите снова.",
         );
         return;
       }
       setEditing(null);
-      await load(0);
+      refresh();
     } catch (reason) {
       setEditError(
         reason instanceof Error
@@ -594,7 +553,7 @@ export function DocumentsCatalog({
       }
       setSelected((current) => (current?.id === entry.id ? null : current));
       if (selected?.id === entry.id) onSelectDocument(null);
-      await load(0);
+      refresh();
     } catch (reason) {
       setDeleteError(
         reason instanceof Error
@@ -620,27 +579,36 @@ export function DocumentsCatalog({
       <header className="documents-heading">
         <div>
           <h1>Документы</h1>
-          <p>
+          <p className={personFilter === null ? "documents-intro" : undefined}>
             {personFilter !== null
               ? `Документы, связанные с ${filteredPerson ? fullName(filteredPerson) : "выбранным человеком"}.`
               : "Загруженные участниками документы, связанные с людьми в архиве."}
           </p>
           {personFilter !== null && (
-            <a className="documents-clear-filter" href="/documents">
+            <ArchiveLink
+              className="documents-clear-filter"
+              href={pinnedArchivePath("/documents")}
+              aria-disabled={uploading || savingEdit}
+              onNavigate={() => {
+                if (!uploading && !savingEdit && confirmDiscardChanges(uploadDirty || editDirty))
+                  onClearDocumentFilter();
+              }}
+            >
               Показать все документы
-            </a>
+            </ArchiveLink>
           )}
         </div>
         <div className="documents-heading-actions">
           {total > 0 && (
             <span className="documents-count">
-              {total} {plural(total, "документ", "документа", "документов")}
+              {total} <span>{plural(total, "документ", "документа", "документов")}</span>
             </span>
           )}
           {mayEdit && (
             <button
               type="button"
               className="documents-add"
+              aria-label="Добавить документ"
               onClick={() => {
                 if (!confirmDiscardChanges(editDirty)) return;
                 setEditing(null);
@@ -655,7 +623,7 @@ export function DocumentsCatalog({
               }}
               aria-expanded={uploadOpen}
             >
-              <Plus size={18} /> Добавить документ
+              <Plus size={18} /> <span>Добавить документ</span>
             </button>
           )}
         </div>
@@ -826,30 +794,34 @@ export function DocumentsCatalog({
           </form>
         </EditorDialog>
       )}
-      {(total > 0 || !!query) && (
-        <label className="documents-search">
-          <Search size={18} aria-hidden="true" />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Найти документ или человека"
-            aria-label="Найти документ или человека"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              aria-label="Очистить поиск"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </label>
-      )}
+      <div className="documents-search" role="search">
+        <Search size={18} aria-hidden="true" />
+        <input
+          ref={searchInput}
+          maxLength={100}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Найти документ или человека"
+          aria-label="Найти документ или человека"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              searchInput.current?.focus();
+            }}
+            aria-label="Очистить поиск"
+          >
+            <X size={16} />
+          </button>
+        )}
+      </div>
+      {accessError && <p className="documents-state" role="alert">{accessError}</p>}
       {error && (
         <div className="documents-state" role="alert">
           <p>{error}</p>
-          <button type="button" onClick={() => void load(documents.length)}>
+          <button type="button" onClick={loadMore}>
             Повторить
           </button>
         </div>
@@ -968,12 +940,12 @@ export function DocumentsCatalog({
           </section>
         ))}
       </div>
-      {documents.length < total && (
+      {!error && documents.length < total && (
         <button
           type="button"
           className="documents-more"
           disabled={loading}
-          onClick={() => void load(documents.length)}
+          onClick={loadMore}
         >
           {loading
             ? "Загружаем…"

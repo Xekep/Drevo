@@ -1,17 +1,34 @@
 import { normalizeCalendarDate } from "./calendar-dates.ts";
-import { dateBound } from "./dates.ts";
-import { canReplaceDeathEnding, validateUnions } from "./family-unions.ts";
-import type { Family, FamilyUnion } from "./types.ts";
+import { canReplaceDeathEnding, validateChangedUnionEndings, validateUnions } from "./family-unions.ts";
+import type { Connection } from "./mutations.ts";
+import { applyPersonDraft } from "./person-draft.ts";
+import type { Family, FamilyUnion, Person } from "./types.ts";
 const sameDate = (a?: { date?: string; dateJulian?: string }, b?: { date?: string; dateJulian?: string }) =>
   a?.date === b?.date && a?.dateJulian === b?.dateJulian;
 
-/** Apply date edits and explicit removals; preserve concurrent evidence or reject its deletion. */
+/** Union records must be removed before their protected spouse connections.
+ * Validate chronology only after merging the whole card, including its death date. */
 export function applyPersonUnionDrafts(
+  family: Family,
+  target: string | { person: Person; removed: Connection[] },
+  baseline: FamilyUnion[],
+  drafts: FamilyUnion[],
+  removedIds: string[] = [],
+): Family {
+  const id = typeof target === "string" ? target : target.person.id;
+  const merged = mergeUnionDrafts(family, id, baseline, drafts, removedIds);
+  const next = typeof target === "string" ? merged : applyPersonDraft(merged, target.person, target.removed);
+  validateChangedUnionEndings(family, next);
+  return next;
+}
+
+/** Preserve concurrent evidence or reject its deletion. */
+function mergeUnionDrafts(
   family: Family,
   personId: string,
   baseline: FamilyUnion[],
   drafts: FamilyUnion[],
-  removedIds: string[] = [],
+  removedIds: string[],
 ): Family {
   if (!drafts.length && !removedIds.length) return family;
   const unions = [...(family.unions || [])];
@@ -102,13 +119,6 @@ export function applyPersonUnionDrafts(
             "У союза уже указано другое окончание. Измените его в семейных союзах.",
           );
         delete next.ending;
-      }
-      if (key !== "formation" && dates[key].date) {
-        const earliest = dateBound(dates[key].date, false);
-        if (family.people.some(person => next.participants.includes(person.id) &&
-          person.death && earliest > dateBound(person.death, true)))
-          throw new Error(key === "divorce" ? "Дата развода не может быть позже смерти супруга."
-            : "Окончание союза не может быть позже смерти супруга.");
       }
       next[key] = { ...next[key], ...dates[key], confidence: undefined };
       if (next[key]!.dateJulian === undefined) delete next[key]!.dateJulian;

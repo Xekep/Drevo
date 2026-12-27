@@ -13,7 +13,7 @@ import { dateInputLabel, dateLabel, normalizeDateInput, safeUrl } from "../domai
 import { PersonDetailDialog } from "./person-detail-dialog";
 import { validateEvents } from "../domain/person-events";
 import { validateEventEvidence } from "../domain/validation";
-import { archiveResourceUrl, scopedArchivePath } from "../data/archive-context.ts";
+import { archiveResourceUrl, pinnedArchivePath } from "../data/archive-context.ts";
 import { archiveDocumentPath } from "../domain/archive-routes.ts";
 import { DocumentSourcePicker } from "./document-source-picker.tsx";
 import { CitationSourcesEditor } from "./union-sources-editor.tsx";
@@ -624,7 +624,7 @@ export function EventSourceList({ label, sources, canLoadDocuments }: {
       {safeUrl(source.url) && <a href={archiveResourceUrl(safeUrl(source.url) || "")}
         target="_blank" rel="noopener noreferrer" {...externalLinkAttributes(source.url || "")}> Открыть источник</a>}
       {canLoadDocuments && source.documentId && <a
-        href={scopedArchivePath(archiveDocumentPath(null, source.documentId, source.documentPage))}>
+        href={pinnedArchivePath(archiveDocumentPath(null, source.documentId, source.documentPage))}>
         {" "}Открыть документ
       </a>}
     </p>)}

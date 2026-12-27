@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { BookOpenText, Link2, Unlink } from "lucide-react";
 import { archiveFetch } from "../data/archive-fetch";
-import { scopedArchivePath } from "../data/archive-context";
+import { loadDocumentPages } from "../data/document-catalog";
+import { useDocumentCatalog } from "./use-document-catalog";
+import { pinnedArchivePath } from "../data/archive-context";
 import { archiveDocumentPath } from "../domain/archive-routes";
 import type { ListedDocument } from "./documents-catalog";
 import "../styles/documents.css";
@@ -14,75 +16,22 @@ export function PersonDocumentsEditor({
   disabled: boolean;
 }) {
   const [linked, setLinked] = useState<ListedDocument[]>([]);
-  const [items, setItems] = useState<ListedDocument[]>([]);
-  const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const pageRequest = useRef<AbortController | null>(null);
-  const load = useCallback(
-    async (offset: number) => {
-      pageRequest.current?.abort();
-      const request = new AbortController();
-      pageRequest.current = request;
-      const { signal } = request;
-      setLoading(true);
-      try {
-        const response = await archiveFetch(
-          `/api/documents?limit=30&offset=${offset}&q=${encodeURIComponent(query.trim())}`,
-          { signal },
-        );
-        if (!response.ok)
-          throw new Error("Не удалось загрузить каталог документов");
-        const data = (await response.json()) as {
-          items: ListedDocument[];
-          total: number;
-        };
-        if (!signal.aborted) {
-          setItems((current) =>
-            offset ? [...current, ...data.items] : data.items,
-          );
-          setTotal(data.total);
-        }
-      } catch (reason) {
-        if (!signal.aborted)
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Не удалось загрузить каталог",
-          );
-      } finally {
-        if (!signal.aborted) setLoading(false);
-      }
-    },
-    [query],
-  );
+  const { items, total, loading, error: catalogError, loadMore } =
+    useDocumentCatalog({ query, revision, enabled: open });
   useEffect(() => {
     if (!personId) return;
     const request = new AbortController();
     void (async () => {
       try {
-        // A person can have more than one catalogue page of documents.
-        const all: ListedDocument[] = [];
-        let count = Infinity;
-        while (all.length < count) {
-          const response = await archiveFetch(
-            `/api/documents?personId=${encodeURIComponent(personId)}&limit=100&offset=${all.length}`,
-            { signal: request.signal },
-          );
-          if (!response.ok)
-            throw new Error("Не удалось загрузить документы человека");
-          const data = (await response.json()) as {
-            items: ListedDocument[];
-            total: number;
-          };
-          all.push(...data.items);
-          count = data.total;
-          if (!data.items.length) break;
-        }
+        const { items: all } = await loadDocumentPages<ListedDocument>(
+          "/api/documents?personId=" + encodeURIComponent(personId),
+          request.signal, Infinity,
+        );
         if (!request.signal.aborted) setLinked(all);
       } catch (reason) {
         if (!request.signal.aborted)
@@ -95,14 +44,6 @@ export function PersonDocumentsEditor({
     })();
     return () => request.abort();
   }, [personId, revision]);
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setTimeout(() => void load(0), 180);
-    return () => {
-      window.clearTimeout(timer);
-      pageRequest.current?.abort();
-    };
-  }, [open, load, revision]);
 
   async function change(entry: ListedDocument, attach: boolean) {
     if (!personId || busy || disabled) return;
@@ -136,9 +77,6 @@ export function PersonDocumentsEditor({
         attach
           ? [...current.filter((item) => item.id !== entry.id), data]
           : current.filter((item) => item.id !== entry.id),
-      );
-      setItems((current) =>
-        current.map((item) => (item.id === data.id ? data : item)),
       );
       setRevision((value) => value + 1);
     } catch (reason) {
@@ -176,7 +114,7 @@ export function PersonDocumentsEditor({
           {linked.map((entry) => (
             <div className="person-document-row" key={entry.id}>
               <a
-                href={scopedArchivePath(archiveDocumentPath(null, entry.id))}
+                href={pinnedArchivePath(archiveDocumentPath(null, entry.id))}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -236,7 +174,7 @@ export function PersonDocumentsEditor({
                   </div>
                 ))}
               {loading && <p role="status">Загружаем…</p>}
-              {!loading &&
+              {!loading && !catalogError &&
                 !items.some(
                   (entry) =>
                     entry.canDelete &&
@@ -246,11 +184,11 @@ export function PersonDocumentsEditor({
                     На этой странице нет документов для привязки.
                   </p>
                 )}
-              {items.length < total && (
+              {!catalogError && items.length < total && (
                 <button
                   type="button"
                   disabled={loading || busy}
-                  onClick={() => void load(items.length)}
+                  onClick={loadMore}
                 >
                   Показать ещё
                 </button>
@@ -259,9 +197,9 @@ export function PersonDocumentsEditor({
           )}
         </>
       )}
-      {error && (
+      {(error || (open && catalogError)) && (
         <p className="documents-upload-error" role="alert">
-          {error}{" "}
+          {error || catalogError}{" "}
           <button
             type="button"
             onClick={() => {

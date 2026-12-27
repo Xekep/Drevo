@@ -10,6 +10,7 @@ import { ForbiddenError } from "./users.ts";
 import { isScopedUser, visiblePersonIds } from "../domain/tree-access.ts";
 import { isArchiveOwner, canAssessArchiveEvidence } from "../domain/access.ts";
 import { eventHasEvidence } from "../domain/person-events.ts";
+import { validateChangedUnionEndings } from "../domain/family-unions.ts";
 import { normalizeArchivePersonText } from "../domain/person-text.ts";
 
 function catalogCitationSlots(family: Family) {
@@ -289,7 +290,10 @@ export function authorizeArchive(
         throw new ForbiddenError("При смене типа события снимите прежний тип GEDCOM");
     }
   }
-  if (admin) return next;
+  if (admin) {
+    validateChangedUnionEndings(current, next);
+    return next;
+  }
   if (isScopedUser(user)) {
     const visible = visiblePersonIds(current, user);
     const oldPeople = new Map(
@@ -430,5 +434,6 @@ export function authorizeArchive(
         throw new ForbiddenError("Изменить каталожную цитату может только администратор");
     }
   }
+  validateChangedUnionEndings(current, next);
   return next;
 }

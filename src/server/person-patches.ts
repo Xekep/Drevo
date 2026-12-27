@@ -1,7 +1,8 @@
 import type { StoreDatabase } from "./store-database.ts";
 import type { ArchiveUser } from "../domain/access.ts";
 import { isArchiveOwner } from "../domain/access.ts";
-import type { Family, FamilyLink, Person } from "../domain/types.ts";
+import type { Family, FamilyLink, FamilyUnion, Person } from "../domain/types.ts";
+import { validateChangedUnionEndings } from "../domain/family-unions.ts";
 import {
   applyArchiveChanges,
   archiveChanges,
@@ -91,6 +92,16 @@ export async function patchPeople(
       related.add(String(row.source));
       related.add(String(row.target));
     }
+    // A recorded union need not have a separate spouse relation.
+    const unionRows = changes.some(change => change.field === "death")
+      ? await db.prepare(
+          `SELECT data FROM family_unions WHERE participant_a IN (${placeholders}) OR participant_b IN (${placeholders})`,
+          `SELECT data FROM family_unions WHERE participant_a IN (${placeholders}) OR participant_b IN (${placeholders})`,
+        ).all(...ids, ...ids)
+      : [];
+    const unions = unionRows.map(({ data }) =>
+      (typeof data === "string" ? JSON.parse(data) : data) as FamilyUnion);
+    for (const union of unions) for (const id of union.participants) related.add(id);
     // One indexed set lookup instead of one network round trip per relative.
     // A JSON parameter avoids a growing SQL statement / binding-count limit.
     const rows = await db
@@ -145,6 +156,7 @@ export async function patchPeople(
       demo: false,
       people,
       links,
+      ...(unions.length ? { unions } : {}),
     };
     const merged = applyArchiveChanges(before, normalizePersonTextChanges(changes));
     if (merged.conflicts.length)
@@ -153,6 +165,7 @@ export async function patchPeople(
       );
     // All incident date constraints are checked, including children outside the edited set.
     const after = validateFamily(normalizeArchivePersonText(merged.family, before));
+    validateChangedUnionEndings(before, after);
     const appliedChanges = archiveChanges(before, after);
     if (appliedChanges.length) {
       const photoChanged = appliedChanges.some(

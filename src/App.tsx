@@ -3,6 +3,7 @@ import { ArchiveDetailsNotFoundError } from "./data/archive-details";
 import { branchRootKey, canManageTreeBackups, isArchiveOwner } from "./domain/access.ts";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmDiscardChanges } from "./hooks/useUnsavedChanges";
+import { DiscussionDrafts } from "./components/discussion/discussion-drafts";
 import { useNavigationChanges } from "./hooks/useNavigationChanges";
 import { ArrowDownUp, ImagePlus, Link2, Plus, X } from "lucide-react";
 import {
@@ -642,9 +643,9 @@ export default function App() {
     [selected, map],
   );
   const titledPerson = urlPhotoTarget?.kind === "person" ? map.get(urlPhotoTarget.id) : null;
-  const biographyMapScope = JSON.stringify([currentArchiveContext()?.id, user?.id, user?.role,
+  const archiveContentScope = JSON.stringify([currentArchiveContext()?.id, user?.id, user?.role,
     user?.treeAccess, user?.personId, branchRootKey(user?.branchRootIds), user?.approved, participantPreview]);
-  const chronicleScope = JSON.stringify([biographyMapScope, archive.getRevision(), detailsGeneration, readPhotos, restoredSessionState, currentPath]);
+  const chronicleScope = JSON.stringify([archiveContentScope, archive.getRevision(), detailsGeneration, readPhotos, restoredSessionState, currentPath]);
   const galleryUrl = useMemo(() => new URL(currentPath, window.location.origin), [currentPath]);
   const galleryPersonId = view === "gallery" ? archiveAlbumAt(galleryUrl.pathname) : null;
   const chroniclePersonId = view === "tree" && selected.length === 1 ? selected[0] : galleryPersonId;
@@ -665,9 +666,9 @@ export default function App() {
   useEffect(() => { if (chronicle && !currentChronicle) setChronicle(null); }, [chronicle, currentChronicle]);
   const biographyPersonId = chosen[0]?.id;
   const openBiographyMap = useCallback((source: string) => {
-    if (biographyPersonId) setBiographyMap({ personId: biographyPersonId, source, scope: biographyMapScope });
-  }, [biographyPersonId, biographyMapScope]);
-  const biographyMapSource = readTree && view === "tree" && biographyMap?.scope === biographyMapScope &&
+    if (biographyPersonId) setBiographyMap({ personId: biographyPersonId, source, scope: archiveContentScope });
+  }, [biographyPersonId, archiveContentScope]);
+  const biographyMapSource = readTree && view === "tree" && biographyMap?.scope === archiveContentScope &&
     chosen[0]?.id === biographyMap.personId && hasPersonDetails(biographyMap.personId) &&
     chosen[0]?.biography?.includes(biographyMap.source) ? biographyMap.source : null;
   const currentBiographyMap = useMemo(() => {
@@ -976,6 +977,7 @@ export default function App() {
     : undefined;
   return (
     <PersonalBookmarks scopeKey={`${currentArchiveContext()?.id || "primary"}:${user?.id || "guest"}:${user?.role}:${user?.treeAccess}:${user?.personId}:${branchRootKey(user?.branchRootIds)}:${user?.approved}`} enabled={!!user?.approved && !accountSession?.participantPreview && view !== "admin"}>
+    <DiscussionDrafts scope={archiveContentScope}>
     <MemberPreviewName.Provider value={accountSession?.participantPreview?.name || user?.name || ""}>
     <div className={`archive-app${restoredSessionState === "ready" ? "" : " is-validating-restored-session"}`}>
       {shareDraft && (
@@ -1432,6 +1434,7 @@ export default function App() {
                   documentId={documentId}
                   documentPage={documentRoute?.pageNumber}
                   onSelectDocument={selectDocument}
+                  onClearDocumentFilter={() => setView("documents")}
                   personFilter={galleryPersonId}
                   yearFilter={
                     view === "gallery"
@@ -1686,6 +1689,7 @@ export default function App() {
       )}
     </div>
     </MemberPreviewName.Provider>
+    </DiscussionDrafts>
     </PersonalBookmarks>
   );
 }

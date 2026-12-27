@@ -33,6 +33,13 @@ export function scopedArchivePath(path: string, pathname?: string) {
     : path;
 }
 
+/** A new tab cannot inherit the archive pinned to the current document. */
+export function pinnedArchivePath(path: string) {
+  const pathname = browserPathname();
+  const archiveId = currentArchiveContext()?.id;
+  return scopedArchivePath(path, memberPreviewAt(pathname) || !archiveId ? pathname : `/a/${archiveId}`);
+}
+
 export function archiveResourceUrl(
   url: string,
   pathname?: string,

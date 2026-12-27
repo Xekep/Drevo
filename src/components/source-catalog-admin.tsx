@@ -1,3 +1,4 @@
+import { useDocumentCatalog } from "./use-document-catalog";
 import {
   useCallback,
   useEffect,
@@ -58,39 +59,10 @@ function DocumentPicker({
   onDocuments: (items: DocumentOption[]) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [items, setItems] = useState<DocumentOption[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [retry, setRetry] = useState(0);
-
+  const { items, total, loading, error, loadMore } = useDocumentCatalog({ query, pageSize: 10 });
   useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const data = await api(
-          `/api/documents?q=${encodeURIComponent(query.trim())}&limit=10&offset=${offset}`,
-          { signal: controller.signal },
-        );
-        if (controller.signal.aborted) return;
-        const next = data.items as DocumentOption[];
-        setItems((current) => (offset ? [...current, ...next] : next));
-        setTotal(data.total);
-        onDocuments(next);
-      } catch (reason) {
-        if (!controller.signal.aborted) setError((reason as Error).message);
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }, 180);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, offset, retry, onDocuments]);
+    if (items.length) onDocuments(items);
+  }, [items, onDocuments]);
 
   return (
     <div className="source-documents">
@@ -101,11 +73,7 @@ function DocumentPicker({
           maxLength={100}
           disabled={disabled}
           placeholder="Название документа"
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setOffset(0);
-            setItems([]);
-          }}
+          onChange={(event) => setQuery(event.target.value)}
         />
       </label>
       {ids.length > 0 && (
@@ -132,7 +100,7 @@ function DocumentPicker({
       {error && (
         <p role="alert" className="form-error">
           {error}{" "}
-          <button type="button" onClick={() => setRetry((n) => n + 1)}>
+          <button type="button" onClick={loadMore}>
             Повторить
           </button>
         </p>
@@ -156,7 +124,7 @@ function DocumentPicker({
             <button
               type="button"
               disabled={loading}
-              onClick={() => setOffset(items.length)}
+              onClick={loadMore}
             >
               Показать ещё
             </button>

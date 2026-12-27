@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { ArrowUpRight, Check, Medal, Plus, Trash2, X } from "lucide-react";
 import type { PersonAward } from "../domain/types";
 import { safeUrl } from "../domain";
-import { archiveResourceUrl, scopedArchivePath } from "../data/archive-context.ts";
+import { archiveResourceUrl, pinnedArchivePath } from "../data/archive-context.ts";
 import { archiveDocumentPath } from "../domain/archive-routes.ts";
 import { CitationSourcesEditor } from "./union-sources-editor.tsx";
 import { DocumentSourcePicker } from "./document-source-picker.tsx";
@@ -542,7 +542,7 @@ export function AwardsEditor({
               <div aria-label={`Документ цитаты ${index + 1}`}>
                 {source.catalogId ? <>
                   {source.documentId && <a
-                    href={scopedArchivePath(archiveDocumentPath(null, source.documentId, source.documentPage))}
+                    href={pinnedArchivePath(archiveDocumentPath(null, source.documentId, source.documentPage))}
                     target="_blank" rel="noopener noreferrer">Открыть документ источника</a>}
                   {isAdmin && source.documentId && <label>Страница документа источника
                     <input type="number" min={1} max={2000} value={source.documentPage ?? ""}
@@ -720,7 +720,7 @@ export function PersonAwards({ awards }: { awards?: PersonAward[] }) {
                 Открыть источник <ArrowUpRight size={13} />
               </a>}
               {source.documentId && <a
-                href={scopedArchivePath(archiveDocumentPath(null, source.documentId, source.documentPage))}
+                href={pinnedArchivePath(archiveDocumentPath(null, source.documentId, source.documentPage))}
                 target="_blank" rel="noopener noreferrer">Открыть документ{source.documentPage
                   ? ` · стр. ${source.documentPage}` : ""}</a>}
             </div>;

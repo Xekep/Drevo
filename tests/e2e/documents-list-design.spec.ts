@@ -46,7 +46,8 @@ test("compact document rows retain titles, metadata and edit controls at narrow 
     await expect(title).toContainText("Свидетельство о заключении брака");
     await expect(first.locator(".document-format")).toHaveText("PDF");
     const item = (await first.boundingBox())!;
-    expect(item.height).toBeLessThan(92);
+    const stacked = width <= 520;
+    expect(item.height).toBeLessThan(stacked ? 111 : 92);
     const edit = first.getByRole("button", { name: /Редактировать документ/ });
     await expect(edit).toBeVisible();
     await expect(
@@ -54,7 +55,14 @@ test("compact document rows retain titles, metadata and edit controls at narrow 
     ).toBeVisible();
     const editBox = (await edit.boundingBox())!;
     const titleBox = (await title.boundingBox())!;
-    expect(titleBox.x + titleBox.width).toBeLessThan(editBox.x);
+    if (stacked) {
+      expect(titleBox.width).toBeGreaterThanOrEqual(item.width - 2);
+      expect(titleBox.y + titleBox.height).toBeLessThan(editBox.y);
+      expect(editBox.height).toBeGreaterThanOrEqual(44);
+      expect(await title.evaluate(node => node.scrollHeight <= node.clientHeight)).toBe(true);
+    } else {
+      expect(titleBox.x + titleBox.width).toBeLessThan(editBox.x);
+    }
     if (width === 390 || width === 1440)
       await page.screenshot({
         path: info.outputPath(`documents-${width}.png`),

@@ -5,7 +5,7 @@ export function useDiscussionCount(personId: string, enabled: boolean) {
   const url = archiveResourceUrl(
     `/api/people/${encodeURIComponent(personId)}/discussion?count=1`,
   );
-  const [result, setResult] = useState<{ url: string; total: number } | null>(
+  const [result, setResult] = useState<{ url: string; total: number | null } | null>(
     null,
   );
   const serial = useRef(0);
@@ -24,16 +24,16 @@ export function useDiscussionCount(personId: string, enabled: boolean) {
       .then(async (response) =>
         response.ok ? ((await response.json()) as { total?: number }) : null,
       )
+      .catch(() => null)
       .then((data) => {
-        if (
-          !controller.signal.aborted &&
-          request === serial.current &&
-          Number.isSafeInteger(data?.total)
-        )
-          setResult({ url, total: data!.total! });
-      })
-      .catch(() => {});
+        if (controller.signal.aborted || request !== serial.current) return;
+        const total = data?.total;
+        setResult({
+          url,
+          total: typeof total === "number" && Number.isSafeInteger(total) && total >= 0 ? total : null,
+        });
+      });
     return () => controller.abort();
   }, [url, enabled]);
-  return { count: result?.url === url ? result.total : null, update };
+  return { count: result?.url === url ? result.total : undefined, update };
 }

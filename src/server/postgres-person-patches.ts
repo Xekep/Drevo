@@ -72,6 +72,7 @@ async function readPatchNeighborhood(
   client: pg.Client,
   archiveId: string,
   ids: string[],
+  checkUnions: boolean,
 ) {
   const relations = await client.query(
     `SELECT id,source,target,type,note,twin_kind,created_by,sources,confidence FROM relations
@@ -79,9 +80,17 @@ async function readPatchNeighborhood(
       ORDER BY ordinal`,
     [archiveId, ids],
   );
+  const unions = checkUnions
+    ? (await client.query(
+        `SELECT data, participant_a, participant_b FROM family_unions
+          WHERE archive_id=$1 AND (participant_a=ANY($2::text[]) OR participant_b=ANY($2::text[]))`,
+        [archiveId, ids],
+      )).rows
+    : [];
   const related = [
     ...new Set([
       ...ids,
+      ...unions.flatMap(row => [String(row.participant_a), String(row.participant_b)]),
       ...relations.rows.flatMap((row) => [
         String(row.source),
         String(row.target),
@@ -98,6 +107,7 @@ async function readPatchNeighborhood(
     relations.rows,
     [],
     [],
+    unions,
   ).family;
 }
 
@@ -126,7 +136,7 @@ export async function patchPostgresPeopleForSession(
       const before = isScopedUser(actor)
         ? (await readPostgresGraphForWrite(client, archiveId, new Set(ids)))
             .family
-        : await readPatchNeighborhood(client, archiveId, ids);
+        : await readPatchNeighborhood(client, archiveId, ids, changes.some(change => change.field === "death"));
       const people = new Map(
         before.people.map((person) => [person.id, person]),
       );

@@ -598,24 +598,33 @@
     min-width: 60px;
   }
   .people-directory {
-    padding: 24px var(--catalog-gutter) 40px;
+    padding: 14px var(--catalog-gutter) 40px;
   }
   .people-directory header {
-    align-items: start;
-    gap: 14px;
-    flex-wrap: wrap;
-    margin-bottom: var(--catalog-heading-gap);
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
   }
   .people-directory h1 {
-    font-size: var(--catalog-heading-size);
+    white-space: nowrap;
+  }
+  .people-directory h1 small {
+    margin-left: 2px;
   }
   .people-directory header label {
-    max-width: 100%;
+    display: block;
+    min-width: 0;
   }
-  .people-directory-actions {
-    width: 100%;
-    justify-content: space-between;
-    align-items: end;
+  .people-directory header label span {
+    display: none;
+  }
+  .people-directory header select {
+    min-height: 42px;
+    padding: 8px;
+    text-overflow: ellipsis;
+  }
+  .people-directory .people-filter-builder {
+    margin-bottom: 6px;
   }
   .people-directory select {
     max-width: 100%;

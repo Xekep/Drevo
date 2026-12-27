@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  archiveEntityAt,
   archivePaths,
   archiveViewAt,
   type ArchiveView,
@@ -45,12 +46,20 @@ export function useArchiveView(canLeave: () => boolean = () => true) {
             : archivePaths[next],
       );
       const fullscreen = Boolean(window.history.state?.drevoTreeFullscreen);
-      if (window.location.pathname + window.location.search !== path)
+      if (window.location.pathname + window.location.search !== path) {
+        // При уточнении адреса той же карточки сохраняем ссылку на источник или обсуждение.
+        let hash = "";
+        if (replace && typeof target === "object" && target.kind === "person") {
+          const previous = archiveEntityAt(window.location.pathname);
+          if (previous?.kind === "person" && previous.id === target.id)
+            hash = window.location.hash;
+        }
         window.history[replace || fullscreen ? "replaceState" : "pushState"](
           fullscreen ? window.history.state : null,
           "",
-          path,
+          path + hash,
         );
+      }
       currentUrl.current = path;
       updatePath(path);
       update(next);

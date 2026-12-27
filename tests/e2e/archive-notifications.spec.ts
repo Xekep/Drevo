@@ -45,6 +45,26 @@ async function mockInbox(page: Page) {
   });
 }
 
+test("повторное уведомление об открытой карточке снова выбирает обсуждение", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockInbox(page);
+  await page.goto("/people/e2e-child");
+  const tab = page.getByRole("tab", { name: "Обсуждение" });
+  await expect(tab).toHaveAttribute("aria-selected", "false");
+  const follow = async () => {
+    await page.locator(".nav-notifications").click();
+    await page.getByRole("dialog", { name: "Уведомления" })
+      .getByRole("link", { name: /Тестов Потомок/ }).click();
+    await expect(page).toHaveURL(/\/people\/e2e-child#discussion$/);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("region", { name: "Обсуждение человека" })).toBeVisible();
+  };
+  await follow();
+  await page.getByRole("tab", { name: "О человеке" }).click();
+  await expect(tab).toHaveAttribute("aria-selected", "false");
+  await follow();
+});
+
 test("bell opens a compact accessible inbox, reads events and links straight to discussion", async ({
   page,
 }, info) => {
